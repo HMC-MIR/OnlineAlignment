@@ -7,10 +7,11 @@ The package is organized into core modules:
     - online_alignment.alignment: Alignment algorithms (online and offline)
     - online_alignment.cost: Cost metrics for computing distances
     - online_alignment.features: Feature extraction (online and offline)
+    - online_alignment.update: Update steps (playback rate from an aligner's observations)
 """
 
 # Submodules
-from . import alignment, cost, features
+from . import alignment, cost, features, update
 
 # Alignment algorithms
 from .alignment import AlignmentBase, OnlineAlignment
@@ -40,13 +41,17 @@ from .features import (
     OfflineFeatureExtractor,
 )
 
-__version__ = "0.4.1"
+# Update steps
+from .update import ConstantTempo, MeetAligner, UpdateStep
+
+__version__ = "0.5.0"
 
 __all__ = [
     # Submodules
     "alignment",
     "cost",
     "features",
+    "update",
     # Alignment
     "AlignmentBase",
     "OnlineAlignment",
@@ -68,4 +73,8 @@ __all__ = [
     "FeatureExtractor",
     "OnlineFeatureExtractor",
     "OfflineFeatureExtractor",
+    # Update steps
+    "UpdateStep",
+    "ConstantTempo",
+    "MeetAligner",
 ]

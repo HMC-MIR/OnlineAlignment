@@ -36,6 +36,9 @@ Tests are organized to mirror the package structure:
   - `test_soa.py` - Online and offline SOA vs. the original dense-matrix implementation
   - `test_oltw.py` - Online and offline OLTW vs. full-matrix (librosa) and dense banded
     reference implementations
+- `tests/core/update/` - Update steps
+  - `test_constant.py`, `test_meet.py` - `ConstantTempo` and `MeetAligner`
+  - `simulator.py` - a minimal copy of the accompaniment benchmark's simulator
 - `tests/core/cost/` - Cost metrics
   - `test_cosine.py`, `test_euclidean.py`, `test_manhattan.py`, `test_lpnorm.py` - Metrics
   - `test_cost_metric.py` - Base CostMetric class

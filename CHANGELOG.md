@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+Update steps, moved here from the accompaniment evaluation benchmark so that alignment
+algorithms and update steps live in one package and the benchmark only evaluates them.
+Alignment is unchanged.
+
+### Added
+- `online_alignment.update`: the `UpdateStep` base class, `reset(start)` once per
+  performance and `step(t, new_observations, position) -> alpha` once per tick. Update
+  steps are stateful, so recursive ones (moving averages, Kalman filters) cost O(1) per
+  tick; the benchmark's update steps were stateless functions given the whole history.
+- `ConstantTempo(alpha=1.0)` and `MeetAligner(horizon, window, alpha_range)`, the
+  benchmark's `constant_tempo` and `meet_aligner`. `MeetAligner` estimates the soloist's
+  tempo by a least-squares fit over the last `window` seconds of observations; the
+  benchmark's version used the slope between the window's endpoints, which one noisy
+  observation could swing.
+- `online_alignment.constants`: `HOP_SIZE = 512`, `SR = 22050` and `TICK = HOP_SIZE / SR`,
+  the time between update-step calls.
+
 ## 0.4.1
 
 Faster flexible start; paths are bit-identical to 0.4.0 (and to 0.3.0).

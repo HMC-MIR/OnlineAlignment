@@ -17,3 +17,9 @@ OLTW_WINDOW_STEPS: np.ndarray = np.array([1, 1, 1, 0, 0, 1]).reshape((-1, 2))
 
 # OLTW default band width (in frames) for the search window.
 OLTW_BAND_WIDTH: int = 500
+
+# Update steps: the playback rate (alpha) is recomputed once per tick, every HOP_SIZE
+# samples at SR, as in the accompaniment benchmark's simulator.
+HOP_SIZE: int = 512
+SR: int = 22050
+TICK: float = HOP_SIZE / SR  # seconds between alpha updates

@@ -36,7 +36,7 @@ The paper's systems correspond to these calls:
 ## Installation
 
 ```bash
-pip install https://github.com/HMC-MIR/OnlineAlignment/releases/download/v0.4.1/online_alignment-0.4.1-py3-none-any.whl
+pip install https://github.com/HMC-MIR/OnlineAlignment/releases/download/v0.5.0/online_alignment-0.5.0-py3-none-any.whl
 ```
 
 Or from source, for development:
@@ -100,6 +100,33 @@ for every frame, and `flush()`, then returns the path.
 
 The warping path itself grows by one point per step.
 
+### Update steps
+
+An accompaniment system turns the aligner's estimates into a playback rate alpha =
+d(reference)/d(wall clock), recomputed once per tick (`online_alignment.constants.TICK` =
+512 / 22050 s). An update step subclasses `UpdateStep`, like the online aligners:
+
+```python
+from online_alignment.update import ConstantTempo, MeetAligner
+
+update_step = MeetAligner(horizon=0.5)   # match the soloist's tempo, close gaps in ~0.5 s
+update_step.reset(start)                 # start = (query time, reference time)
+for t in ticks:
+    alpha = update_step.step(t, new_observations, position)
+```
+
+`new_observations` (2xk, [reference; query] in seconds) are the aligner's estimates that
+arrived since the previous tick, and `position` is the output's current reference position.
+Update steps keep whatever history they need. The accompaniment evaluation benchmark
+simulates this loop and scores the output; this package does not depend on it.
+
+- `ConstantTempo(alpha=1.0)`: a fixed rate, the reference at its own tempo by default.
+- `MeetAligner(horizon=1.0, window=1.0, alpha_range=(0.5, 2))`: aims to meet the soloist,
+  as the aligner sees them, `horizon` seconds from now: `alpha = v + (s - p) / horizon`,
+  with `v` the least-squares slope of the last `window` seconds of observations, `s` the
+  latest observation carried forward to now at `v`, and `p` the output's position. `v` and
+  alpha are clipped to `alpha_range`.
+
 ## Package layout
 
 ```
@@ -109,7 +136,8 @@ online_alignment/
 │   ├── online/     # SOA, OLTW
 │   └── offline/    # OfflineSOA, OfflineOLTW, run_offline_soa, run_offline_oltw
 ├── cost/           # cost metrics and the get_cost_metric registry
-└── features/       # feature-extractor interfaces only; compute features yourself (e.g. chroma)
+├── features/       # feature-extractor interfaces only; compute features yourself (e.g. chroma)
+└── update/         # UpdateStep and its subclasses: playback rate from the aligner's estimates
 ```
 
 `scripts/time_alignment.py` times the algorithms on random sequences, and
@@ -119,7 +147,7 @@ online_alignment/
 
 Bump the version in `pyproject.toml` and `online_alignment/__init__.py` (a test checks they
 match), add an entry to `CHANGELOG.md`, then push a tag:
-`git tag v0.4.1 && git push --tags`. The publish workflow builds the wheel and creates a
+`git tag v0.5.0 && git push --tags`. The publish workflow builds the wheel and creates a
 GitHub release.
 
 ## License
