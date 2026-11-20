@@ -38,6 +38,9 @@ Tests are organized to mirror the package structure:
     reference implementations
 - `tests/core/update/` - Update steps
   - `test_constant.py`, `test_meet.py` - `ConstantTempo` and `MeetAligner`
+  - `test_anchors.py` - `merge_anchors` and `CrossingTracker`
+  - `test_target_line.py` - `TargetLine`
+  - `test_accompanion.py` - `AccompanionR` and `Clipped`
   - `simulator.py` - a minimal copy of the accompaniment benchmark's simulator
 - `tests/core/cost/` - Cost metrics
   - `test_cosine.py`, `test_euclidean.py`, `test_manhattan.py`, `test_lpnorm.py` - Metrics

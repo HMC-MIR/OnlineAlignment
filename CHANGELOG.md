@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `online_alignment.update.anchors`, building blocks for anchor-based tempo models such as
+  `AccompanionR`: `CrossingTracker`, which finds when the soloist, as the
+  aligner sees them, first reaches each anchor, interpolating the time between observations;
+  `merge_anchors(anchors, g_min=0)`, which drops anchors closer than `g_min` to the last one
+  kept; and `g_min_from_jitter(sigma)`. Design notes: `online_alignment/update/README.md`.
+- `online_alignment.update.target_line.TargetLine`: steers the output onto a predicted
+  soloist trajectory (a line), aiming at an anchor ahead and keeping it until it is reached;
+  `plan(now, position)` returns the rate, the target and the time to go.
+- `online_alignment.update.accompanion.AccompanionR`: the ACCompanion's reactive tempo model
+  (Cancino-Chacon et al., IJCAI 2023), adapted to a time-stretched output: the tempo of the
+  last anchor gap, and a line from the anchor just crossed that `TargetLine` steers onto.
+  `g_min=None` is the paper's model; a number guards it. Logs per tick and per crossing.
+- `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
+  step's rate to [1 / alpha_max, alpha_max].
+
 ## 0.5.0
 
 Update steps, moved here from the accompaniment evaluation benchmark so that alignment
