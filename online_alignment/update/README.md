@@ -66,7 +66,7 @@ alpha = (a_m - position) / (arrival(a_m) - now). With no anchor left to aim at, 
   the output is still far from the target; it stays finite, and the clip absorbs it.
 - `set` with an unchanged line keeps the target, so a model may set its line every tick.
 
-## The ACCompanion's R (`accompanion.py`)
+## The ACCompanion's R (`accompanion/reactive.py`)
 
 Cancino-Chacón et al., "The ACCompanion", IJCAI 2023, appendix A.1 (arXiv:2304.12939). At each
 soloist onset n, R predicts the next from the last one and takes its tempo from the last gap
@@ -106,3 +106,17 @@ output stage, which clips any update step to [1 / alpha_max, alpha_max] (default
   exact because the output moves linearly between ticks; A = realized - s_tilde (+: late).
 - **Not yet tested** (deferred with the features): the spec's forward-jump and
   backward-correction tests.
+
+## The ACCompanion's MA (`accompanion/moving_average.py`)
+
+Appendix A.2: R with the tempo smoothed, b_{n+1} = eta_MA b_n + (1 - eta_MA) tau_n.
+`AccompanionMA` subclasses `AccompanionR` and overrides only its tempo update (`_tempo`):
+at each crossing after the first, b_hat <- eta b_hat + (1 - eta) b_obs, from b_hat = b0.
+Everything above for R applies unchanged.
+
+- **`eta` defaults to 0.5; the paper gives no value.** eta = 0 is R; eta = 1 keeps b0.
+- **With the guard on, b_obs is clipped before averaging**, so one bad gap moves b_hat by at
+  most (1 - eta) of the clipped range.
+- **A skipped crossing (b_obs not > 0) leaves b_hat alone**, as in R; it is not averaged in.
+- **`paper_index_order`** works as in R: True draws the line through anchor n with the
+  previous b_hat, as eq. (5) does with b_n.

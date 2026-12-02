@@ -7,9 +7,9 @@ from typing import Optional
 import numpy as np
 
 # custom imports
-from .anchors import CrossingTracker, merge_anchors
-from .base import UpdateStep
-from .target_line import TargetLine
+from ..anchors import CrossingTracker, merge_anchors
+from ..base import UpdateStep
+from ..target_line import TargetLine
 
 TICK_FIELDS = (
     "t",
@@ -111,10 +111,11 @@ class AccompanionR(UpdateStep):
         if n > 0:
             b_obs = (s - self._soloist.times[n - 1]) / (self.anchors[n] - self.anchors[n - 1])
         skipped = not b_obs > 0
-        if not skipped and self.guarded:
-            new_b_hat = min(max(b_obs, 1.0 / self.alpha_max), self.alpha_max)
-        else:
-            new_b_hat = b_obs
+        if not skipped:
+            used = b_obs
+            if self.guarded:
+                used = min(max(b_obs, 1.0 / self.alpha_max), self.alpha_max)
+            new_b_hat = self._tempo(used)
         if self.paper_index_order:
             self.line.set(s, self.anchors[n], self.b_hat)
         if not skipped:
@@ -122,6 +123,11 @@ class AccompanionR(UpdateStep):
         if not self.paper_index_order:
             self.line.set(s, self.anchors[n], self.b_hat)
         self._crossings.append((n, s, b_obs, self.b_hat, skipped))
+
+    def _tempo(self, b_obs: float) -> float:
+        """The new b_hat from a usable b_obs (> 0, clipped if guarded), with `self.b_hat`
+        still the previous estimate. R: the last gap's alone. Subclasses smooth it."""
+        return b_obs
 
     @property
     def tick_log(self) -> dict:
