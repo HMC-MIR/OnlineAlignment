@@ -44,6 +44,7 @@ Tests are organized to mirror the package structure:
   - `accompanion/` - the ACCompanion's tempo models
     - `test_reactive.py` - `AccompanionR`
     - `test_moving_average.py` - `AccompanionMA`
+    - `test_linear.py` - `AccompanionL`
   - `simulator.py` - a minimal copy of the accompaniment benchmark's simulator
 - `tests/core/cost/` - Cost metrics
   - `test_cosine.py`, `test_euclidean.py`, `test_manhattan.py`, `test_lpnorm.py` - Metrics

@@ -19,6 +19,10 @@
   tempo model (appendix A.2): R with the tempo smoothed, b_hat <- eta b_hat + (1 - eta) b_obs.
   `AccompanionR` gains a `_tempo(b_obs)` hook for such variants. The ACCompanion's models live
   in the subpackage `online_alignment.update.accompanion`, one module per model.
+- `online_alignment.update.accompanion.linear.AccompanionL`: the ACCompanion's linear
+  synchronization model (appendix A.3): predicts each anchor from its own last prediction and
+  corrects onset and tempo by the prediction error (eta_o, eta_b; the tempo step doubled when
+  the soloist is early). `crossing_log` adds o_hat and A_pred.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
   step's rate to [1 / alpha_max, alpha_max].
 

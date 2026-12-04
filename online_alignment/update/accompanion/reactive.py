@@ -63,6 +63,8 @@ class AccompanionR(UpdateStep):
     (+: the output late).
     """
 
+    _crossing_fields = CROSSING_FIELDS
+
     def __init__(
         self,
         anchors,
@@ -138,8 +140,9 @@ class AccompanionR(UpdateStep):
 
     @property
     def crossing_log(self) -> dict:
-        rows = np.array(self._crossings, dtype=float).reshape(-1, len(CROSSING_FIELDS))
-        log = {name: rows[:, k] for k, name in enumerate(CROSSING_FIELDS)}
+        fields = self._crossing_fields
+        rows = np.array(self._crossings, dtype=float).reshape(-1, len(fields))
+        log = {name: rows[:, k] for k, name in enumerate(fields)}
         log["n"] = log["n"].astype(int)
         log["skipped"] = log["skipped"].astype(bool)
         log["realized"] = self._output.times[log["n"]]
