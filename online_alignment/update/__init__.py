@@ -9,11 +9,11 @@ Building blocks for anchor-based tempo models: ``merge_anchors`` and ``CrossingT
 (``anchors``), which finds when the soloist, as the aligner sees them, reaches each anchor;
 and ``TargetLine`` (``target_line``), which steers the output onto a predicted soloist
 trajectory. The ACCompanion's tempo models (``accompanion``: ``AccompanionR``,
-``AccompanionMA``) are built from them. ``Clipped`` is the shared output stage: it clips any
-update step's rate to [1 / alpha_max, alpha_max].
+``AccompanionMA``, ``AccompanionL``) are built from them. ``Clipped`` is the shared output
+stage: it clips any update step's rate to [1 / alpha_max, alpha_max].
 """
 
-from .accompanion import AccompanionMA, AccompanionR
+from .accompanion import AccompanionL, AccompanionMA, AccompanionR
 from .anchors import Crossing, CrossingTracker, g_min_from_jitter, merge_anchors
 from .base import UpdateStep
 from .constant import ConstantTempo
@@ -33,5 +33,6 @@ __all__ = [
     "TargetLine",
     "AccompanionR",
     "AccompanionMA",
+    "AccompanionL",
     "Clipped",
 ]

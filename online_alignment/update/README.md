@@ -120,3 +120,22 @@ Everything above for R applies unchanged.
 - **A skipped crossing (b_obs not > 0) leaves b_hat alone**, as in R; it is not averaged in.
 - **`paper_index_order`** works as in R: True draws the line through anchor n with the
   previous b_hat, as eq. (5) does with b_n.
+
+## The ACCompanion's L (`accompanion/linear.py`)
+
+Appendix A.3: an error-correcting model. With A_n = o_hat_n - o_n, the prediction error,
+o_hat_{n+1} = o_hat_n + b_n delta_n^score - eta_o A_n, and b_{n+1} = b_n - eta_b A_n if
+A_n < 0, b_n - 2 eta_b A_n otherwise. `AccompanionL` subclasses `AccompanionR` and replaces its
+crossing update: at the soloist's crossing of anchor n at s_n, o_hat_n is the current line's
+arrival at a_n, and the new line passes through (o_hat_n - eta_o A_n, a_n) with slope 1 / b_hat.
+The prediction is no longer pinned to the soloist's last crossing, as in R and MA.
+
+- **The first crossing starts the prediction:** o_hat_0 = s_0, so A_0 = 0 and b_hat stays b0.
+- **The paper gives no values;** eta_o defaults to 0.5 (in [0, 1]) and eta_b to 0.1 (1/s,
+  >= 0). eta_o = 1 with eta_b = 0 is R at a fixed tempo b0.
+- **The guard clips b_hat**, not b_obs, which L does not use: with g_min set, b_hat is kept in
+  [1 / alpha_max, alpha_max]. Unguarded, an update to b_hat <= 0 is skipped.
+- **`paper_index_order`**: True draws the line with the previous b_hat, so it reaches a_{n+1}
+  exactly at the paper's o_hat_{n+1} (eq. 7 uses b_n). False, the default, uses the updated one.
+- **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early); b_obs is
+  logged for reference only.
