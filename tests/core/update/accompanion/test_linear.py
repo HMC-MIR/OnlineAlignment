@@ -8,26 +8,36 @@ import pytest
 from online_alignment.update import AccompanionL, Clipped
 from tests.core.update.simulator import line, simulate
 from tests.core.update.accompanion.test_reactive import ANCHORS, jittered, tempo_step
+from tests.core.update.accompanion.test_reactive import run as run_r
 
 
-def run(observations, anchors=ANCHORS, duration=30.0, **kwargs):
+def run(observations, anchors=ANCHORS, duration=30.0, start=(0.0, 0.0), **kwargs):
     m = AccompanionL(anchors, **kwargs)
-    simulate(Clipped(m, m.alpha_max), observations, duration=duration, start=(0.0, 0.0))
+    simulate(Clipped(m, m.alpha_max), observations, duration=duration, start=start)
     alphas = m.tick_log["alpha"]
     assert np.all(np.isfinite(alphas)) and np.all(alphas > 0)
+    return m
+
+
+def crossed(m, *times):
+    """Feed `m` the soloist reaching ANCHORS[0], ANCHORS[1], ... at `times`, one observation
+    on each anchor."""
+    for n, t in enumerate(times):
+        m.step(t, np.array([[ANCHORS[n]], [t]]), 0.0)
     return m
 
 
 @pytest.mark.parametrize("paper_index_order", [False, True])
 def test_each_crossing_follows_the_papers_update(paper_index_order):
     eta_o, eta_b = 0.4, 0.15
-    m = run(tempo_step(at=5.0, after=1.3), eta_o=eta_o, eta_b=eta_b,
-            paper_index_order=paper_index_order)
+    m = run(
+        tempo_step(at=5.0, after=1.3), eta_o=eta_o, eta_b=eta_b, paper_index_order=paper_index_order
+    )
     c = m.crossing_log
     a = ANCHORS[c["n"]]
     o_hat, A, b_hat = c["o_hat"], c["A_pred"], c["b_hat"]
-    assert not c["skipped"].any()
-    assert A[0] == 0.0 and b_hat[0] == 1.0  # the first crossing starts the prediction
+    assert c["skipped"][0] and not c["skipped"][1:].any()
+    assert A[0] == 0.0 and b_hat[0] == 1.0  # the first crossing resyncs
     assert np.allclose(A, o_hat - c["s_tilde"], rtol=0, atol=1e-12)
     # b_{n+1} = b_n - eta_b A_n, doubled when the soloist is early
     gain = np.where(A[1:] < 0, eta_b, 2 * eta_b)
@@ -63,33 +73,50 @@ def test_full_onset_correction_and_no_tempo_learning_is_r_at_b0():
 
 
 def test_an_early_soloist_moves_the_tempo_twice_as_far():
-    m = AccompanionL(ANCHORS, eta_o=0.5, eta_b=0.1)
-    m._cross(0, 0.0)  # the line: (0, 0), slope 1
-    m._cross(1, 0.4)  # predicted at 0.5: 0.1 s early
-    early = 1.0 - m.b_hat
-    m = AccompanionL(ANCHORS, eta_o=0.5, eta_b=0.1)
-    m._cross(0, 0.0)
-    m._cross(1, 0.6)  # 0.1 s late
-    late = m.b_hat - 1.0
+    # the line from anchor 0 at 0 s, slope 1, predicts anchor 0.5 at 0.5 s
+    early = 1.0 - crossed(AccompanionL(ANCHORS, eta_o=0.5, eta_b=0.1), 0.0, 0.4).b_hat
+    late = crossed(AccompanionL(ANCHORS, eta_o=0.5, eta_b=0.1), 0.0, 0.6).b_hat - 1.0
     assert np.isclose(early, 0.02) and np.isclose(late, 0.01)
 
 
 def test_a_tempo_update_to_zero_or_below_is_skipped():
-    m = AccompanionL(ANCHORS, eta_b=10.0)
-    m._cross(0, 0.0)
-    m._cross(1, 0.3)  # 0.2 s early: b_hat would be 1 - 2 * 10 * 0.2 < 0
-    c = m.crossing_log
+    m = crossed(AccompanionL(ANCHORS, eta_b=10.0), 0.0, 0.3)  # 0.2 s early
+    c = m.crossing_log  # b_hat would be 1 - 2 * 10 * 0.2 < 0
+    assert c["b_obs"][-1] > 0 and c["A_pred"][-1] == pytest.approx(0.2)  # not a resync
     assert c["skipped"][-1] and m.b_hat == 1.0
 
 
 def test_the_guard_clips_b_hat():
-    m = AccompanionL(ANCHORS, eta_b=10.0, g_min=0.0)
-    m._cross(0, 0.0)
-    m._cross(1, 0.3)
-    assert m.b_hat == 0.5
+    assert crossed(AccompanionL(ANCHORS, eta_b=10.0, g_min=0.0), 0.0, 0.3).b_hat == 0.5
     m = run(jittered(sigma=0.05), eta_b=2.0, g_min=0.0)
     b_hat = m.crossing_log["b_hat"]
     assert b_hat.min() >= 0.5 and b_hat.max() <= 2.0
+
+
+@pytest.mark.parametrize("start", [2.0, 2.3, 10.0])
+def test_a_mid_piece_start_resyncs_instead_of_learning(start):
+    # the anchors up to the first observation are crossed at its time, and after a mid-gap
+    # start the next one is timed from it: read as the soloist early, each would cut b_hat
+    obs = line(1.0)
+    obs[0] += start
+    m = run(obs, start=(0.0, start))
+    c = m.crossing_log
+    k = int(np.searchsorted(ANCHORS, start, side="right"))  # anchors crossed at once
+    resynced = np.arange(len(c["n"])) < (k if start in ANCHORS else k + 1)
+    assert np.array_equal(c["skipped"], resynced)
+    assert np.all(c["A_pred"][resynced] == 0.0) and np.all(c["b_hat"][resynced] == 1.0)
+    assert np.allclose(c["b_hat"], 1.0, rtol=0, atol=1e-12)
+    assert np.allclose(c["A_pred"], 0.0, atol=1e-9)
+    r, _ = run_r(obs, start=(0.0, start))  # at b_hat = b0 and A_pred = 0, L is R
+    assert np.allclose(m.tick_log["alpha"], r.tick_log["alpha"], rtol=0, atol=1e-9)
+
+
+def test_anchors_crossed_at_the_same_instant_resync():
+    m = crossed(AccompanionL(ANCHORS), 0.0, 0.5)  # on time: b_hat 1
+    m.step(0.5, np.array([[1.0], [0.5]]), 0.0)  # anchor 1.0 at the same instant as 0.5
+    c = m.crossing_log
+    assert c["b_obs"][2] == 0.0 and c["skipped"][2] and c["A_pred"][2] == 0.0
+    assert m.b_hat == 1.0 and (m.line.tau_ref, m.line.a_ref) == (0.5, 1.0)
 
 
 def test_reset_clears_the_prediction():
@@ -98,8 +125,10 @@ def test_reset_clears_the_prediction():
     assert m.b_hat == m.b0 and m.line.b_hat is None and len(m.crossing_log["n"]) == 0
 
 
-@pytest.mark.parametrize("kwargs", [{"eta_o": -0.1}, {"eta_o": 1.5}, {"eta_o": np.nan},
-                                    {"eta_b": -1.0}, {"eta_b": np.inf}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"eta_o": -0.1}, {"eta_o": 1.5}, {"eta_o": np.nan}, {"eta_b": -1.0}, {"eta_b": np.inf}],
+)
 def test_bad_learning_rates_are_rejected(kwargs):
     with pytest.raises(ValueError):
         AccompanionL(ANCHORS, **kwargs)
