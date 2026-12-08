@@ -6,7 +6,7 @@ import pytest
 
 # custom imports
 from online_alignment.constants import TICK
-from online_alignment.update import AccompanionR, Clipped, ConstantTempo, g_min_from_jitter
+from online_alignment.update import AccompanionR, Clipped, ConstantTempo
 from tests.core.update.simulator import line, simulate
 
 ANCHORS = np.arange(0.0, 30.0, 0.5)  # every 0.5 s of reference
@@ -114,7 +114,7 @@ def test_tiny_gaps_blow_the_tempo_up_unless_guarded():
     assert unguarded.min() < 0.5 and unguarded.max() > 2.0
     clipped = tempos(0.0)
     assert clipped.min() >= 0.5 and clipped.max() <= 2.0
-    merged = tempos(g_min_from_jitter(0.02))  # anchors 0.3 s apart: within ~10%
+    merged = tempos(0.3)  # anchors 0.3 s apart: within ~10%
     assert np.median(np.abs(merged - 1.0)) < 0.1 and np.all(np.abs(merged - 1.0) < 0.2)
 
 

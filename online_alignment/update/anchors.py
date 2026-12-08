@@ -50,25 +50,6 @@ def merge_anchors(anchors, g_min: float = 0.0) -> np.ndarray:
     return np.array(kept)
 
 
-def g_min_from_jitter(sigma: float, max_error: float = 0.1) -> float:
-    """The shortest anchor gap whose tempo estimate is within `max_error` despite jitter.
-
-    For choosing `AccompanionR`'s `g_min` (anchors closer than it are merged) once the
-    aligner's timing jitter has been measured; the models don't call it themselves. The rule
-    is this package's R spec (its guarded default was g_min = sqrt(2) sigma / 0.1), not the
-    ACCompanion paper's or code's.
-
-    A tempo measured over one gap is the time between its two crossings over the gap's
-    length. If each crossing time is off by independent jitter of standard deviation
-    `sigma` (s), their difference is off by sqrt(2) sigma, and the tempo by sqrt(2) sigma /
-    gap, relatively. This returns the gap at which that is `max_error`. (`sigma` is in
-    query seconds and gaps in reference seconds; they agree at tempo 1.)
-    """
-    if not sigma >= 0 or not max_error > 0:
-        raise ValueError(f"need sigma >= 0 and max_error > 0, got {sigma}, {max_error}")
-    return float(np.sqrt(2) * sigma / max_error)
-
-
 class Crossing(NamedTuple):
     """The soloist, as the aligner sees them, first reaching anchor `n` at query time `time`."""
 

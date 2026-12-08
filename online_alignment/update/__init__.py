@@ -13,7 +13,7 @@ clips any update step's rate to [1 / alpha_max, alpha_max].
 """
 
 from .accompanion import AccompanionR
-from .anchors import Crossing, CrossingTracker, g_min_from_jitter, merge_anchors
+from .anchors import Crossing, CrossingTracker, merge_anchors
 from .base import UpdateStep
 from .constant import ConstantTempo
 from .meet import MeetAligner
@@ -27,7 +27,6 @@ __all__ = [
     "Crossing",
     "CrossingTracker",
     "merge_anchors",
-    "g_min_from_jitter",
     "Plan",
     "TargetLine",
     "AccompanionR",

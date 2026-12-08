@@ -1,4 +1,4 @@
-"""Tests for the anchor utilities: merge_anchors, g_min_from_jitter and CrossingTracker."""
+"""Tests for the anchor utilities: merge_anchors and CrossingTracker."""
 
 # library imports
 import numpy as np
@@ -6,7 +6,7 @@ import pytest
 
 # custom imports
 from online_alignment.constants import TICK
-from online_alignment.update import CrossingTracker, g_min_from_jitter, merge_anchors
+from online_alignment.update import CrossingTracker, merge_anchors
 from tests.core.update.simulator import line
 
 ANCHORS = np.arange(0.5, 20.0, 0.5)  # every 0.5 s of reference
@@ -48,13 +48,6 @@ def test_anchors_must_be_1d_finite_and_strictly_increasing(anchors):
 def test_g_min_must_be_non_negative(g_min):
     with pytest.raises(ValueError):
         merge_anchors([0.0, 1.0], g_min=g_min)
-
-
-def test_g_min_from_jitter():
-    assert g_min_from_jitter(0.02) == pytest.approx(0.2 * np.sqrt(2))  # 0.28 s
-    assert g_min_from_jitter(0.02, max_error=0.2) == pytest.approx(0.1 * np.sqrt(2))
-    with pytest.raises(ValueError):
-        g_min_from_jitter(0.02, max_error=0.0)
 
 
 # ----------------------------------------------------------------------------- CrossingTracker

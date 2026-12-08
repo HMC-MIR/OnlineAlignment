@@ -6,8 +6,8 @@
 - `online_alignment.update.anchors`, building blocks for anchor-based tempo models such as
   `AccompanionR`: `CrossingTracker`, which finds when the soloist, as the
   aligner sees them, first reaches each anchor, interpolating the time between observations;
-  `merge_anchors(anchors, g_min=0)`, which drops anchors closer than `g_min` to the last one
-  kept; and `g_min_from_jitter(sigma)`. Design notes: `online_alignment/update/README.md`.
+  and `merge_anchors(anchors, g_min=0)`, which drops anchors closer than `g_min` to the last
+  one kept. Design notes: `online_alignment/update/README.md`.
 - `online_alignment.update.target_line.TargetLine`: steers the output onto a predicted
   soloist trajectory (a line), aiming at an anchor ahead and keeping it until it is reached;
   `plan(now, position)` returns the rate, the target and the time to go.

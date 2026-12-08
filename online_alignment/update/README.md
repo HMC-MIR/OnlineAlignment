@@ -28,10 +28,8 @@ grid point. The anchors are chosen outside the model and passed to it.
 - **Observations with a non-finite r are skipped.** Query times must not decrease.
 
 `merge_anchors(anchors, g_min)` drops anchors closer than `g_min` to the last anchor kept, so of
-close anchors the earliest survives. **`g_min` defaults to 0** (no merging): it should be set
-from the aligner's measured timing jitter sigma, which we haven't measured yet.
-`g_min_from_jitter(sigma, max_error=0.1)` gives the spec's value, sqrt(2) sigma / 0.1: the
-shortest gap whose tempo estimate is within 10% when each crossing is off by sigma.
+close anchors the earliest survives. **`g_min` defaults to 0** (no merging): a value should
+come from the aligner's measured timing jitter, which we haven't measured yet.
 
 ### Deferred
 
