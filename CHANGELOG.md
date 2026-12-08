@@ -28,7 +28,10 @@
   corrects onset and tempo by the prediction error (eta_o, eta_b; the tempo step doubled when
   the soloist is early). Wherever R learns nothing, such as at the anchors a mid-piece start
   crosses at once, L resyncs: no tempo is learned and the line is redrawn through the
-  soloist. `crossing_log` adds o_hat and A_pred.
+  soloist. Defaults to the original code's settings: eta_o = 0.7, eta_t = 0.3 per beat as
+  eta_b = 0.3 / beat_period (the reference's beat period, by default the anchors' median gap),
+  and its tempo window, 0.25 to 3 s per beat. `schedule="accompanion"` follows the original
+  app's schedule, a crossing late. `crossing_log` adds o_hat and A_pred.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
   step's rate to [1 / alpha_max, alpha_max]. A rate that isn't finite raises.
 

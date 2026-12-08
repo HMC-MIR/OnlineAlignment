@@ -65,9 +65,10 @@ def test_irregular_anchors():
     assert np.allclose(c["A_pred"], 0.0, rtol=0, atol=1e-12)
     assert np.allclose(c["b_hat"], 0.8, rtol=0, atol=1e-12)
     # from b0 = 1, each prediction steps by the gap it spans, and L locks onto the tempo
-    c = run(line(1.25), anchors=anchors).crossing_log
+    m = run(line(1.25), anchors=anchors)
+    c = m.crossing_log
     o_hat, A, b_hat = c["o_hat"], c["A_pred"], c["b_hat"]
-    expected = o_hat[:-1] - 0.5 * A[:-1] + b_hat[:-1] * np.diff(anchors[c["n"]])
+    expected = o_hat[:-1] - m.eta_o * A[:-1] + b_hat[:-1] * np.diff(anchors[c["n"]])
     assert np.allclose(o_hat[1:], expected, rtol=0, atol=1e-9)
     assert np.allclose(b_hat[-10:], 0.8, atol=1e-3) and np.all(np.abs(A[-10:]) < 1e-3)
 
@@ -102,8 +103,9 @@ def test_a_tempo_update_to_zero_or_below_is_skipped():
 
 
 def test_the_guard_clips_b_hat():
-    assert crossed(AccompanionL(ANCHORS, eta_b=10.0, g_min=0.0), 0.0, 0.3).b_hat == 0.5
-    m = run(jittered(sigma=0.05), eta_b=2.0, g_min=0.0)
+    m = AccompanionL(ANCHORS, eta_b=10.0, g_min=0.0, tempo_window=None)
+    assert crossed(m, 0.0, 0.3).b_hat == 0.5
+    m = run(jittered(sigma=0.05), eta_b=2.0, g_min=0.0, tempo_window=None)
     b_hat = m.crossing_log["b_hat"]
     assert b_hat.min() >= 0.5 and b_hat.max() <= 2.0
 
@@ -140,13 +142,49 @@ def test_without_onset_correction_l_never_converges():
     # paper's, and with eta_b = 0 as well grows without bound
     def envelope(**kwargs):  # the largest |A_pred| in each quarter of a minute
         obs = line(1.2, duration=100.0)
-        m = run(obs, anchors=np.arange(0.0, 120.0, 0.5), duration=60.0, **kwargs)
+        anchors = np.arange(0.0, 120.0, 0.5)
+        m = run(obs, anchors=anchors, duration=60.0, tempo_window=None, **kwargs)
         return np.array([q.max() for q in np.array_split(np.abs(m.crossing_log["A_pred"]), 4)])
 
     assert envelope(eta_o=0.5, eta_b=0.1)[1:].max() < 1e-3  # the defaults converge
     assert np.allclose(envelope(eta_o=0.0, eta_b=0.1), 0.376, atol=0.002)  # a steady swing
     assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.1, paper_index_order=True)) > 0)
     assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.0)) > 2.9)
+
+
+def test_the_defaults_are_the_original_codes():
+    m = AccompanionL(ANCHORS)  # beats every 0.5 s
+    assert (m.eta_o, m.beat_period, m.tempo_window, m.schedule) == (
+        0.7,
+        0.5,
+        (0.25, 3.0),
+        "corrected",
+    )
+    assert m.eta_b == pytest.approx(0.3 / 0.5)  # eta_t = 0.3 per beat
+    m = AccompanionL(np.arange(0.0, 30.0, 0.1), beat_period=0.5)  # a grid, not the beats
+    assert m.beat_period == 0.5 and m.eta_b == pytest.approx(0.6)
+    assert AccompanionL(ANCHORS, eta_b=0.1).eta_b == 0.1
+
+
+@pytest.mark.parametrize("window, b_hat", [((0.25, 3.0), 1.0), (None, 0.4)])
+def test_the_tempo_window_skips_an_update_outside_it(window, b_hat):
+    # 0.1 s early: b_hat 1 - 2 * 3 * 0.1 = 0.4, a beat period of 0.2 s, below 0.25 s
+    m = crossed(AccompanionL(ANCHORS, eta_b=3.0, tempo_window=window), 0.0, 0.4)
+    assert m.crossing_log["skipped"][-1] == (window is not None)
+    assert m.b_hat == pytest.approx(b_hat)
+
+
+def test_the_accompanion_schedule_corrects_a_crossing_later():
+    obs = tempo_step(at=5.0, after=1.3)
+    corrected = run(obs)
+    accompanion = run(obs, schedule="accompanion")
+    c, a = corrected.crossing_log, accompanion.crossing_log
+    for key in ("n", "s_tilde", "o_hat", "A_pred", "b_hat", "skipped"):  # the same model
+        assert np.array_equal(c[key], a[key])
+    # the line through the prediction before its correction, not after
+    assert accompanion.line.tau_ref == a["o_hat"][-1]
+    assert corrected.line.tau_ref == pytest.approx(c["o_hat"][-1] - 0.7 * c["A_pred"][-1])
+    assert not np.array_equal(c["A"], a["A"])  # the output differs
 
 
 def test_reset_clears_the_prediction():
@@ -157,8 +195,26 @@ def test_reset_clears_the_prediction():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"eta_o": -0.1}, {"eta_o": 1.5}, {"eta_o": np.nan}, {"eta_b": -1.0}, {"eta_b": np.inf}],
+    [
+        {"eta_o": -0.1},
+        {"eta_o": 1.5},
+        {"eta_o": np.nan},
+        {"eta_b": -1.0},
+        {"eta_b": np.inf},
+        {"beat_period": 0.0},
+        {"beat_period": np.nan},
+        {"tempo_window": (3.0, 0.25)},
+        {"tempo_window": (-1.0, 3.0)},
+        {"tempo_window": (np.nan, 3.0)},
+        {"schedule": "late"},
+    ],
 )
-def test_bad_learning_rates_are_rejected(kwargs):
+def test_bad_settings_are_rejected(kwargs):
     with pytest.raises(ValueError):
         AccompanionL(ANCHORS, **kwargs)
+
+
+def test_one_anchor_needs_a_beat_period():
+    with pytest.raises(ValueError, match="beat_period"):
+        AccompanionL([1.0])
+    assert AccompanionL([1.0], beat_period=0.5).eta_b == pytest.approx(0.6)
