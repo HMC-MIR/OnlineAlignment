@@ -41,7 +41,10 @@ class AccompanionL(AccompanionR):
     Args:
         anchors: reference times (s) at which to observe the soloist, strictly increasing.
         eta_o: the crossing-time correction rate, in [0, 1]: the fraction of the prediction
-            error corrected at once. 1 redraws the line through the soloist, as R does.
+            error corrected at once. 1 redraws the line through the soloist, as R does. 0
+            leaves only the tempo to correct the error, and L never converges: on a steady
+            soloist the error swings forever (and grows with `paper_index_order`), and with
+            eta_b = 0 as well it grows without bound. It is accepted for parameter sweeps.
         eta_b: the tempo learning rate (1/s), >= 0, applied once per crossing. 0 keeps b0.
         **kwargs: `AccompanionR`'s (b0, h_min, g_min, alpha_max, paper_index_order).
 

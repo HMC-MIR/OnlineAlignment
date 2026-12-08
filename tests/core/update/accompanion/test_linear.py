@@ -57,6 +57,21 @@ def test_a_steady_soloist_is_followed_exactly():
     assert np.allclose(c["A"], 0.0, atol=1e-9)
 
 
+def test_irregular_anchors():
+    gaps = np.random.default_rng(1).uniform(0.5, 0.65, 50)  # uneven, as in the review's probes
+    anchors = np.r_[0.3, 0.3 + np.cumsum(gaps)]
+    # at the right tempo every prediction is exact, however uneven the gaps
+    c = run(line(1.25), anchors=anchors, b0=0.8).crossing_log
+    assert np.allclose(c["A_pred"], 0.0, rtol=0, atol=1e-12)
+    assert np.allclose(c["b_hat"], 0.8, rtol=0, atol=1e-12)
+    # from b0 = 1, each prediction steps by the gap it spans, and L locks onto the tempo
+    c = run(line(1.25), anchors=anchors).crossing_log
+    o_hat, A, b_hat = c["o_hat"], c["A_pred"], c["b_hat"]
+    expected = o_hat[:-1] - 0.5 * A[:-1] + b_hat[:-1] * np.diff(anchors[c["n"]])
+    assert np.allclose(o_hat[1:], expected, rtol=0, atol=1e-9)
+    assert np.allclose(b_hat[-10:], 0.8, atol=1e-3) and np.all(np.abs(A[-10:]) < 1e-3)
+
+
 def test_it_locks_onto_a_tempo_change():
     m = run(tempo_step(at=5.0, after=1.3))
     c = m.crossing_log
@@ -117,6 +132,21 @@ def test_anchors_crossed_at_the_same_instant_resync():
     c = m.crossing_log
     assert c["b_obs"][2] == 0.0 and c["skipped"][2] and c["A_pred"][2] == 0.0
     assert m.b_hat == 1.0 and (m.line.tau_ref, m.line.a_ref) == (0.5, 1.0)
+
+
+def test_without_onset_correction_l_never_converges():
+    # eta_o = 0 is accepted (the benchmark's sweep uses it), but only the tempo corrects the
+    # error: on a steady soloist at 1.2 it swings forever in the default order, grows in the
+    # paper's, and with eta_b = 0 as well grows without bound
+    def envelope(**kwargs):  # the largest |A_pred| in each quarter of a minute
+        obs = line(1.2, duration=100.0)
+        m = run(obs, anchors=np.arange(0.0, 120.0, 0.5), duration=60.0, **kwargs)
+        return np.array([q.max() for q in np.array_split(np.abs(m.crossing_log["A_pred"]), 4)])
+
+    assert envelope(eta_o=0.5, eta_b=0.1)[1:].max() < 1e-3  # the defaults converge
+    assert np.allclose(envelope(eta_o=0.0, eta_b=0.1), 0.376, atol=0.002)  # a steady swing
+    assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.1, paper_index_order=True)) > 0)
+    assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.0)) > 2.9)
 
 
 def test_reset_clears_the_prediction():
