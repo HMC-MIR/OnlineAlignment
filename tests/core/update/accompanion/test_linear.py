@@ -57,6 +57,21 @@ def test_a_steady_soloist_is_followed_exactly():
     assert np.allclose(c["A"], 0.0, atol=1e-9)
 
 
+def test_irregular_anchors():
+    gaps = np.random.default_rng(1).uniform(0.5, 0.65, 50)  # uneven, as in the review's probes
+    anchors = np.r_[0.3, 0.3 + np.cumsum(gaps)]
+    # at the right tempo every prediction is exact, however uneven the gaps
+    c = run(line(1.25), anchors=anchors, b0=0.8).crossing_log
+    assert np.allclose(c["A_pred"], 0.0, rtol=0, atol=1e-12)
+    assert np.allclose(c["b_hat"], 0.8, rtol=0, atol=1e-12)
+    # from b0 = 1, each prediction steps by the gap it spans, and L locks onto the tempo
+    c = run(line(1.25), anchors=anchors).crossing_log
+    o_hat, A, b_hat = c["o_hat"], c["A_pred"], c["b_hat"]
+    expected = o_hat[:-1] - 0.5 * A[:-1] + b_hat[:-1] * np.diff(anchors[c["n"]])
+    assert np.allclose(o_hat[1:], expected, rtol=0, atol=1e-9)
+    assert np.allclose(b_hat[-10:], 0.8, atol=1e-3) and np.all(np.abs(A[-10:]) < 1e-3)
+
+
 def test_it_locks_onto_a_tempo_change():
     m = run(tempo_step(at=5.0, after=1.3))
     c = m.crossing_log
