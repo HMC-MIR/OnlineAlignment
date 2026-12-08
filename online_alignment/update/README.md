@@ -61,8 +61,10 @@ alpha = (a_m - position) / (arrival(a_m) - now). With no anchor left to aim at, 
   output reaching it (when clipped). Unclipped, the output lands on the line at the target,
   overshooting by at most one tick: |alpha - 1 / b_hat| TICK, 11 ms from 0.5 s off in the
   tests, then under 0.5 ms.
-- **While clipped, the requested alpha grows as a missed arrival nears** (to hundreds), since
-  the output is still far from the target; it stays finite, and the clip absorbs it.
+- **While clipped, the requested alpha grows as a missed arrival nears**, since the output is
+  still far from the target: to 1e4 and beyond on random soloists (up to 4e6 with leaps). It
+  stays finite, and the clip absorbs it. A model's `tick_log["alpha"]` is this request, not
+  the applied rate: clip it to [1 / alpha_max, alpha_max] before averaging or plotting it.
 - `set` with an unchanged line keeps the target, so a model may set its line every tick.
 
 ## The ACCompanion's R (`accompanion.py`)
