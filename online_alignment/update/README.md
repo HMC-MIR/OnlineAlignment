@@ -69,7 +69,7 @@ alpha = (a_m - position) / (arrival(a_m) - now). With no anchor left to aim at, 
   the applied rate: clip it to [1 / alpha_max, alpha_max] before averaging or plotting it.
 - `set` with an unchanged line keeps the target, so a model may set its line every tick.
 
-## The ACCompanion's R (`accompanion.py`)
+## The ACCompanion's R (`accompanion/reactive.py`)
 
 Cancino-Chacón et al., "The ACCompanion", IJCAI 2023, appendix A.1 (arXiv:2304.12939). At each
 soloist onset n, R predicts the next from the last one and takes its tempo from the last gap
@@ -146,3 +146,28 @@ The differences:
 - **An onset at time 0 counts.** RSM checks for a previous onset with
   `if self.prev_perf_onset:`, so after an onset at time 0 the next gap isn't measured.
 - **The output is steered, not rescheduled** (`TargetLine`), and the guard (`g_min`) is ours.
+
+## The ACCompanion's MA (`accompanion/moving_average.py`)
+
+Appendix A.2: R with the tempo smoothed, b_{n+1} = eta_MA b_n + (1 - eta_MA) tau_n.
+`AccompanionMA` subclasses `AccompanionR` and overrides only its tempo update (`_tempo`):
+at each crossing where R would update its tempo, b_hat <- eta b_hat + (1 - eta) b_obs, from
+b_hat = b0. Everything above for R applies unchanged.
+
+- **`eta` defaults to 0.5; the paper gives no value.** eta = 0 is R; eta = 1 keeps b0.
+- **With the guard on, b_obs is clipped before averaging**, so one bad gap moves b_hat by at
+  most (1 - eta) of the clipped range.
+- **A skipped crossing (b_obs not > 0) leaves b_hat alone**, as in R; it is not averaged in.
+- **`paper_index_order`** works as in R: True draws the line through anchor n with the
+  previous b_hat, as eq. (5) does with b_n.
+
+### Relation to the original code
+
+The original's MA is `MovingAverageSyncModel` (MASM); its `alpha` (default 0.5) is our eta.
+Fed our crossings as RSM is above, its beat period is u b_hat and its predicted onset is s_n;
+we checked this to 1e-14 on the same soloists, with eta = 0.5 and 0.8. The differences are
+those listed for R, except that where RSM takes a b_obs of 0 outright, MASM averages it in:
+two onsets at the same instant halve its beat period at alpha = 0.5. MA skips it, as R does.
+One more is MA's own: MASM's `predict_onset=True` (a testing option, off by default) advances
+the prediction from the last one by the old beat period instead of restarting it at the
+onset. MA has no such option.

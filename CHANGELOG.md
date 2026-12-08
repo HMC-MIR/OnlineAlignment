@@ -13,12 +13,16 @@
 - `online_alignment.update.target_line.TargetLine`: steers the output onto a predicted
   soloist trajectory (a line), aiming at an anchor ahead and keeping it until it is reached;
   `plan(now, position)` returns the rate, the target and the time to go.
-- `online_alignment.update.accompanion.AccompanionR`: the ACCompanion's reactive tempo model
+- `online_alignment.update.accompanion.reactive.AccompanionR`: the ACCompanion's reactive tempo model
   (Cancino-Chacon et al., IJCAI 2023), adapted to a time-stretched output: the tempo of the
   last anchor gap, and a line from the anchor just crossed that `TargetLine` steers onto.
   `g_min=None` is the paper's model; a number guards it. A performance that starts mid-gap
   doesn't measure its first gap, whose start the aligner never saw. Logs per tick and per
   crossing.
+- `online_alignment.update.accompanion.moving_average.AccompanionMA`: the ACCompanion's moving average
+  tempo model (appendix A.2): R with the tempo smoothed, b_hat <- eta b_hat + (1 - eta) b_obs.
+  `AccompanionR` gains a `_tempo(b_obs)` hook for such variants. The ACCompanion's models live
+  in the subpackage `online_alignment.update.accompanion`, one module per model.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
   step's rate to [1 / alpha_max, alpha_max]. A rate that isn't finite raises.
 

@@ -7,9 +7,9 @@ from typing import Optional
 import numpy as np
 
 # custom imports
-from .anchors import CrossingTracker, merge_anchors
-from .base import UpdateStep
-from .target_line import TargetLine
+from ..anchors import CrossingTracker, merge_anchors
+from ..base import UpdateStep
+from ..target_line import TargetLine
 
 TICK_FIELDS = (
     "t",
@@ -115,10 +115,11 @@ class AccompanionR(UpdateStep):
         """R's update at the soloist's crossing of anchor n at query time s."""
         b_obs = self._b_obs(n, s)
         skipped = not b_obs > 0
-        if not skipped and self.guarded:
-            new_b_hat = min(max(b_obs, 1.0 / self.alpha_max), self.alpha_max)
-        else:
-            new_b_hat = b_obs
+        if not skipped:
+            used = b_obs
+            if self.guarded:
+                used = min(max(b_obs, 1.0 / self.alpha_max), self.alpha_max)
+            new_b_hat = self._tempo(used)
         if self.paper_index_order:
             self.line.set(s, self.anchors[n], self.b_hat)
         if not skipped:
@@ -126,6 +127,11 @@ class AccompanionR(UpdateStep):
         if not self.paper_index_order:
             self.line.set(s, self.anchors[n], self.b_hat)
         self._crossings.append((n, s, b_obs, self.b_hat, skipped))
+
+    def _tempo(self, b_obs: float) -> float:
+        """The new b_hat from a usable b_obs (> 0, clipped if guarded), with `self.b_hat`
+        still the previous estimate. R: the last gap's alone. Subclasses smooth it."""
+        return b_obs
 
     def _b_obs(self, n: int, s: float) -> float:
         """The tempo of the gap ending at anchor n, crossed at s: NaN at n = 0, and when
