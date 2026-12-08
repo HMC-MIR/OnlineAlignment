@@ -171,3 +171,65 @@ two onsets at the same instant halve its beat period at alpha = 0.5. MA skips it
 One more is MA's own: MASM's `predict_onset=True` (a testing option, off by default) advances
 the prediction from the last one by the old beat period instead of restarting it at the
 onset. MA has no such option.
+
+## The ACCompanion's L (`accompanion/linear.py`)
+
+Appendix A.3: an error-correcting model. With A_n = o_hat_n - o_n, the prediction error,
+o_hat_{n+1} = o_hat_n + b_n delta_n^score - eta_o A_n, and b_{n+1} = b_n - eta_b A_n if
+A_n < 0, b_n - 2 eta_b A_n otherwise. `AccompanionL` subclasses `AccompanionR` and replaces its
+crossing update: at the soloist's crossing of anchor n at s_n, o_hat_n is the prediction
+line's arrival at a_n, and the new prediction line passes through (o_hat_n - eta_o A_n, a_n)
+with slope 1 / b_hat. The output follows it (see `schedule`). The prediction is no longer
+pinned to the soloist's last crossing, as in R and MA.
+
+- **L resyncs wherever R learns nothing** (b_obs not > 0): at the first crossing, at the
+  anchors the first observation is already past, at the first anchor after a mid-gap start,
+  and at two anchors crossed at the same instant. There o_hat = s, so A_pred = 0, b_hat is
+  kept, and the line is redrawn through (s, a_n), as the original's `resync` does after a
+  fermata. Otherwise a performance starting mid-piece would read every anchor behind the first
+  observation as the soloist early, and each would cut b_hat: from 10 s into a steady soloist,
+  with anchors 0.5 s apart, to 0.0002, and a requested rate of 5,300. Fed our crossings, the
+  original's LSM does the same until its tempo window (0.25 to 3 s per beat) stops it.
+- **The defaults are the original code's**, since the paper gives no values: its
+  `LinearSyncModel` has eta_p = 0.7 and eta_t = 0.3 per beat, which every config in its
+  repository uses. Here eta_o = 0.7 and eta_b = 0.3 / P, with P (`beat_period`, reference
+  seconds per beat) the median gap of the anchors unless given: right when the anchors are
+  the beats, so pass it when they aren't (a grid, say). eta_o = 1 with eta_b = 0 is R at a
+  fixed tempo b0.
+- **A tempo update outside the original's window is skipped:** b_hat is kept unless
+  0.25 < b_hat P <= 3 s per beat (`tempo_window`; None for none), as in the original. Without
+  it, unguarded L can drive b_hat towards 0: the review's SOA runs reached b_hat = 0.0005, and
+  requested rates up to 1e17.
+- **eta_o = 0 never converges**, but is accepted, since the benchmark's L sweep includes it.
+  With no onset correction only the tempo corrects the error, so L keeps overshooting: on a
+  steady soloist at 1.2 from b0 = 1, the error swings by up to 0.38 s forever in the default
+  order (the loop is marginally stable), grows past 2 s with `paper_index_order` (unstable),
+  and with eta_b = 0 as well grows without bound, by 3 s every 15 s.
+- **The guard clips b_hat**, not b_obs, which L uses only to decide when to resync: with g_min
+  set, b_hat is kept in [1 / alpha_max, alpha_max], and the window applies to the clipped
+  value. An update to b_hat <= 0 is always skipped.
+- **`schedule`**: "corrected" (default) has the output follow the prediction line, through the
+  corrected point (o_hat - eta_o A, a_n), as the paper's eq. 7 does. "accompanion" follows the
+  line the original app schedules from, through (o_hat, a_n) at the same slope, so each
+  correction reaches the output a crossing later. The predictions, errors and tempi are the
+  same. On train_tiny with the oracle aligner, at the default gains, "accompanion" puts 80.3%
+  of beats more than 50 ms off, against 72.9%.
+- **`paper_index_order`**: True draws the line with the previous b_hat, so it reaches a_{n+1}
+  exactly at the paper's o_hat_{n+1} (eq. 7 uses b_n). False, the default, uses the updated one.
+- **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early). As in R,
+  `skipped` marks the crossings where b_hat wasn't updated: resyncs, and updates outside the
+  window or to b_hat <= 0.
+
+### Relation to the original code
+
+The original's L is `LinearSyncModel` (LSM). Its eta_p is our eta_o, and its eta_t, per beat,
+is our eta_b times P. Fed our crossings, L makes LSM's prediction (o_hat is its est_onset),
+error (A_pred, its asynchrony) and tempo (b_hat P, its beat period) at every crossing; we
+checked this to 1e-14 on the soloists we used for R and MA, with P = 0.5 and 1. L's defaults,
+window and order are LSM's (the next prediction uses the updated tempo), and with
+`schedule="accompanion"` its output is the one the original app schedules. The differences:
+
+- **L resyncs wherever R learns nothing** (above). LSM, fed our crossings, learns from them:
+  after a mid-piece start each anchor crossed at once cuts its tempo, until its window stops it.
+- **The schedule** defaults to the paper's, not the app's (above).
+- **An onset at time 0 counts**, as in R.
