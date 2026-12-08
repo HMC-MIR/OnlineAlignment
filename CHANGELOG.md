@@ -34,6 +34,12 @@
   app's schedule, a crossing late. `crossing_log` adds o_hat and A_pred.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
   step's rate to [1 / alpha_max, alpha_max]. A rate that isn't finite raises.
+- `online_alignment.update.accompanion.original`: the original ACCompanion's tempo models
+  (`tempo_models.py`, copied unchanged from CPJKU/accompanion 0b6141c under the Apache License
+  2.0), and `AccompanionOriginal`, which runs any of them (RSM, MASM, LSM, JADAMSM, LTESM,
+  KTSM) as an update step on our tracker and target line. Needs scipy: the new `original`
+  extra. Tests check our R and MA against RSM and MASM, and L at its defaults against LSM,
+  with `schedule="accompanion"` down to the output.
 
 ## 0.5.0
 
