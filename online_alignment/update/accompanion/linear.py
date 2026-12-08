@@ -19,17 +19,24 @@ class AccompanionL(AccompanionR):
         b_hat_{n+1} = b_hat_n - eta_b A_n      if A_n < 0  (the soloist is late)
                       b_hat_n - 2 eta_b A_n    otherwise   (the soloist is early, or on time)
 
-    o_hat_n is when the current line predicted the crossing (s_n itself at the first
-    crossing, so A_0 = 0), and the new line passes through (o_hat_n - eta_o A_n, a_n) with
-    slope 1 / b_hat. With `paper_index_order=True` the slope is the previous b_hat, so the
+    o_hat_n is when the current line predicted the crossing, and the new line passes through
+    (o_hat_n - eta_o A_n, a_n) with slope 1 / b_hat. With `paper_index_order=True` the slope is the previous b_hat, so the
     line reaches a_{n+1} at exactly o_hat_{n+1} above; by default it is the updated one, as
     in R.
 
+    Where R learns nothing (b_obs not > 0: the first crossing, anchors the first observation
+    is already past, the first anchor after a mid-gap start, two anchors crossed at the same
+    instant), L resyncs instead, like the original's `resync` after a fermata: o_hat_n = s_n,
+    so A_n = 0, b_hat is kept, and the line passes through (s_n, a_n). Otherwise those
+    crossings, timed by when the aligner first saw the soloist, would read as the soloist
+    early, and each would cut b_hat.
+
     The arguments, logs and startup are R's, except the guard: with g_min set, b_hat (not
-    b_obs, which L does not use) is clipped to [1 / alpha_max, alpha_max]. An update that
-    would leave b_hat <= 0 is skipped (b_hat kept), so that the line stays defined.
-    `crossing_log` adds o_hat (the predicted crossing time) and A_pred (o_hat - s_tilde);
-    its b_obs is logged for reference only.
+    b_obs, which L uses only to decide when to resync) is clipped to [1 / alpha_max,
+    alpha_max]. An update that would leave b_hat <= 0 is skipped (b_hat kept), so that the
+    line stays defined. `skipped` in `crossing_log` marks both, the crossings where b_hat
+    wasn't updated, as in R; the log adds o_hat (the predicted crossing time) and A_pred
+    (o_hat - s_tilde).
 
     Args:
         anchors: reference times (s) at which to observe the soloist, strictly increasing.
@@ -54,8 +61,12 @@ class AccompanionL(AccompanionR):
     def _cross(self, n: int, s: float) -> None:
         """L's update at the soloist's crossing of anchor n at query time s."""
         a_n = self.anchors[n]
-        b_obs = self._b_obs(n, s)  # for the log only
-        o_hat = s if self.line.b_hat is None else self.line.arrival(a_n)
+        b_obs = self._b_obs(n, s)
+        if not b_obs > 0:  # where R learns nothing, resync: as at the first crossing
+            self.line.set(s, a_n, self.b_hat)
+            self._crossings.append((n, s, b_obs, self.b_hat, True, s, 0.0))
+            return
+        o_hat = self.line.arrival(a_n)
         A = o_hat - s
         new_b_hat = self.b_hat - (self.eta_b if A < 0 else 2.0 * self.eta_b) * A
         if self.guarded:

@@ -181,15 +181,24 @@ crossing update: at the soloist's crossing of anchor n at s_n, o_hat_n is the cu
 arrival at a_n, and the new line passes through (o_hat_n - eta_o A_n, a_n) with slope 1 / b_hat.
 The prediction is no longer pinned to the soloist's last crossing, as in R and MA.
 
-- **The first crossing starts the prediction:** o_hat_0 = s_0, so A_0 = 0 and b_hat stays b0.
+- **L resyncs wherever R learns nothing** (b_obs not > 0): at the first crossing, at the
+  anchors the first observation is already past, at the first anchor after a mid-gap start,
+  and at two anchors crossed at the same instant. There o_hat = s, so A_pred = 0, b_hat is
+  kept, and the line is redrawn through (s, a_n), as the original's `resync` does after a
+  fermata. Otherwise a performance starting mid-piece would read every anchor behind the first
+  observation as the soloist early, and each would cut b_hat: from 10 s into a steady soloist,
+  with anchors 0.5 s apart, to 0.0002, and a requested rate of 5,300. Fed our crossings, the
+  original's LSM does the same until its tempo window (0.25 to 3 s per beat) stops it.
 - **The paper gives no values;** eta_o defaults to 0.5 (in [0, 1]) and eta_b to 0.1 (1/s,
   >= 0). eta_o = 1 with eta_b = 0 is R at a fixed tempo b0.
-- **The guard clips b_hat**, not b_obs, which L does not use: with g_min set, b_hat is kept in
-  [1 / alpha_max, alpha_max]. Unguarded, an update to b_hat <= 0 is skipped.
+- **The guard clips b_hat**, not b_obs, which L uses only to decide when to resync: with g_min
+  set, b_hat is kept in [1 / alpha_max, alpha_max]. Unguarded, an update to b_hat <= 0 is
+  skipped.
 - **`paper_index_order`**: True draws the line with the previous b_hat, so it reaches a_{n+1}
   exactly at the paper's o_hat_{n+1} (eq. 7 uses b_n). False, the default, uses the updated one.
-- **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early); b_obs is
-  logged for reference only.
+- **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early). As in R,
+  `skipped` marks the crossings where b_hat wasn't updated: resyncs, and updates that would
+  leave b_hat <= 0.
 
 ## The original ACCompanion's models (`accompanion/original/`)
 

@@ -26,7 +26,9 @@
 - `online_alignment.update.accompanion.linear.AccompanionL`: the ACCompanion's linear
   synchronization model (appendix A.3): predicts each anchor from its own last prediction and
   corrects onset and tempo by the prediction error (eta_o, eta_b; the tempo step doubled when
-  the soloist is early). `crossing_log` adds o_hat and A_pred.
+  the soloist is early). Wherever R learns nothing, such as at the anchors a mid-piece start
+  crosses at once, L resyncs: no tempo is learned and the line is redrawn through the
+  soloist. `crossing_log` adds o_hat and A_pred.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
   step's rate to [1 / alpha_max, alpha_max]. A rate that isn't finite raises.
 - `online_alignment.update.accompanion.original`: the original ACCompanion's tempo models

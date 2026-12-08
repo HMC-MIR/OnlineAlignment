@@ -7,8 +7,9 @@ eta_t = 0.3 per beat of P reference seconds) makes the same prediction, error an
 every crossing. Its output differs only because the original schedules from its prediction
 before the phase correction (see `AccompanionOriginal`). LSM also ignores a tempo outside
 0.25-3 s per beat, which these soloists never reach. From a mid-gap start R and MA skip the
-first gap, whose start the aligner never saw, and the originals measure it (update/README.md),
-so the soloists here start on an anchor; the last test pins that difference.
+first gap, whose start the aligner never saw, L resyncs there, and the originals learn from it
+(update/README.md), so the soloists here start on an anchor; the last test pins the difference
+for R and MA.
 """
 
 # library imports
@@ -73,7 +74,8 @@ def test_l_predicts_as_the_original_lsm(soloist, unit):
     ours, _ = run(AccompanionL(ANCHORS, eta_o=0.7, eta_b=0.3 / unit), obs)
     theirs, _ = run(AccompanionOriginal(ANCHORS, "LSM", score_unit=unit), obs)
     np.testing.assert_array_equal(ours["n"], theirs["n"])
-    assert not ours["skipped"].any() and not theirs["skipped"].any()
+    # L marks its first crossing, a resync, as skipped; the adapter marks only bad periods
+    assert ours["skipped"][0] and not ours["skipped"][1:].any() and not theirs["skipped"].any()
     # the predicted crossing, its error and the tempo after it
     np.testing.assert_allclose(ours["o_hat"], theirs["est_onset"], rtol=0, atol=TOL)
     np.testing.assert_allclose(ours["A_pred"], theirs["asynchrony"], rtol=0, atol=TOL)
