@@ -204,3 +204,26 @@ The prediction is no longer pinned to the soloist's last crossing, as in R and M
 - **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early). As in R,
   `skipped` marks the crossings where b_hat wasn't updated: resyncs, and updates that would
   leave b_hat <= 0.
+
+### Relation to the original code
+
+The original's L is `LinearSyncModel` (LSM). Its eta_p is our eta_o, and its eta_t, per beat,
+is our eta_b times P, the reference seconds per beat. Fed our crossings, L at LSM's gains makes
+LSM's prediction (o_hat is its est_onset), error (A_pred, its asynchrony) and tempo (b_hat P,
+its beat period) at every crossing; we checked this to 1e-14 on the soloists we used for R
+and MA, with P = 0.5 and 1. Our default order is LSM's: the next prediction uses the updated
+tempo. The differences:
+
+- **The default gains:** LSM's are eta_p = 0.7 and eta_t = 0.3 per beat (eta_o = 0.7,
+  eta_b = 0.3 / P); ours are 0.5 and 0.1 per second.
+- **L resyncs wherever R learns nothing** (above). LSM, fed our crossings, learns from them:
+  after a mid-piece start each anchor crossed at once cuts its tempo, until its window stops it.
+- **The tempo window:** LSM ignores a new beat period outside (0.25, 3] s per beat. L keeps
+  any b_hat > 0, or clips it when guarded.
+- **The schedule:** the original's accompanist plays the next beat at est_onset plus a beat
+  period, and est_onset is the prediction made before the error at this crossing was
+  corrected, so the correction reaches the output a crossing later. Our line passes through
+  the corrected point, (o_hat - eta_o A, a_n), as in the paper's eq. 7. On train_tiny with the
+  oracle aligner, scheduling the original's way puts more beats over 50 ms off: 80.3%
+  against 72.9% at LSM's gains, 85.4% against 78.9% at ours.
+- **An onset at time 0 counts**, as in R.
