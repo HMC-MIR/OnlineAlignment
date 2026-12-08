@@ -6,7 +6,7 @@ import pytest
 
 # custom imports
 from online_alignment.constants import TICK
-from online_alignment.update import AccompanionR, Clipped, g_min_from_jitter
+from online_alignment.update import AccompanionR, Clipped
 from tests.core.update.simulator import line, simulate
 
 ANCHORS = np.arange(0.0, 30.0, 0.5)  # every 0.5 s of reference
@@ -53,6 +53,18 @@ def test_a_steady_soloist_is_followed_exactly():
     assert np.allclose(crossings["A"], 0.0, atol=1e-9)
 
 
+def test_irregular_anchors_give_the_exact_tempo():
+    gaps = np.random.default_rng(1).uniform(0.5, 0.65, 50)  # uneven, as in the review's probes
+    anchors = np.r_[0.3, 0.3 + np.cumsum(gaps)]
+    r, _ = run(line(1.25), anchors=anchors)
+    crossings, ticks = r.crossing_log, r.tick_log
+    assert np.array_equal(crossings["n"], np.arange(len(anchors)))
+    assert np.allclose(crossings["b_hat"][1:], 0.8, rtol=0, atol=1e-12)
+    # the output starts at b0 = 1, behind the soloist, and is with them from the third anchor
+    assert np.allclose(crossings["A"][2:], 0.0, atol=1e-9)
+    assert np.allclose(ticks["alpha"][ticks["t"] > crossings["s_tilde"][3]], 1.25, atol=1e-3)
+
+
 @pytest.mark.parametrize("offset", [-0.2, 0.2])
 def test_an_offset_closes_by_the_first_target_anchor(offset):
     # alpha 1.4 behind, 0.6 ahead: inside the output stage's [0.5, 2]
@@ -67,6 +79,19 @@ def test_an_offset_closes_by_the_first_target_anchor(offset):
     later = ticks["t"] > 1.6
     assert np.all(np.abs(output[0, 1:][later] - output[1, 1:][later]) < 1e-3)
     assert np.allclose(ticks["alpha"][later], 1.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("offset, alpha, target", [(-0.5, 2.0, 1), (0.5, 0.5, 2)])
+def test_the_specs_half_second_offsets_close_by_the_first_target_anchor(offset, alpha, target):
+    # the spec's test 2. 0.5 s behind, the request is exactly the clip limit, 2; 0.5 s ahead,
+    # the output already sits on the 0.5 s anchor, so it aims at 1.0 s, at exactly 0.5
+    r, output = run(line(1.0), start=(0.0, offset))
+    ticks, crossings = r.tick_log, r.crossing_log
+    assert ticks["alpha"][0] == pytest.approx(alpha) and ticks["target"][0] == target
+    assert np.allclose(crossings["A"][target:], 0.0, atol=1e-9)  # with the soloist from there
+    later = ticks["t"] > 2.0
+    assert np.all(np.abs(output[0, 1:][later] - output[1, 1:][later]) < 1e-3)
+    assert np.allclose(ticks["alpha"][later], 1.0 / ticks["b_hat"][later], atol=1e-4)
 
 
 def test_a_tempo_step_is_picked_up_from_the_first_gap_after_it():
@@ -114,7 +139,7 @@ def test_tiny_gaps_blow_the_tempo_up_unless_guarded():
     assert unguarded.min() < 0.5 and unguarded.max() > 2.0
     clipped = tempos(0.0)
     assert clipped.min() >= 0.5 and clipped.max() <= 2.0
-    merged = tempos(g_min_from_jitter(0.02))  # anchors 0.3 s apart: within ~10%
+    merged = tempos(0.3)  # anchors 0.3 s apart: within ~10%
     assert np.median(np.abs(merged - 1.0)) < 0.1 and np.all(np.abs(merged - 1.0) < 0.2)
 
 
@@ -148,6 +173,16 @@ def test_the_line_has_slope_b0_until_the_second_crossing():
     assert np.allclose(ticks["b_hat"][ticks["t"] >= 2.0 + TICK], 1.0)
 
 
+def test_in_paper_order_the_line_has_slope_b0_until_the_third_crossing():
+    r, _ = run(
+        line(1.0), anchors=np.arange(1.0, 30.0, 1.0), b0=0.8, duration=5.0, paper_index_order=True
+    )
+    ticks = r.tick_log
+    first_two = (ticks["t"] >= 1.0) & (ticks["t"] < 3.0)  # b_obs at 2 s is used from 3 s
+    assert np.all(ticks["b_hat"][first_two] == 0.8)
+    assert np.allclose(ticks["b_hat"][ticks["t"] >= 3.0 + TICK], 1.0)
+
+
 def test_anchors_crossed_at_the_same_instant_leave_the_tempo_alone():
     obs = line(1.0)
     obs[0] += 3.0  # the first observation is already past anchors 0 to 3.0
@@ -156,6 +191,30 @@ def test_anchors_crossed_at_the_same_instant_leave_the_tempo_alone():
     assert np.all(crossings["skipped"][:7]) and not crossings["skipped"][7]
     assert np.all(crossings["b_hat"][:7] == 0.8)
     assert crossings["b_hat"][7] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("past", [0.5, 0.9])
+def test_the_first_gap_after_a_mid_gap_start_is_not_measured(past):
+    # first seen `past` of the way from anchor 3 to 4: anchor 3 is crossed at the first
+    # observation's time, after the soloist, so the gap to 4 would read b_obs = 1 - past
+    obs = line(1.0)
+    obs[0] += 3.0 + past
+    r, _ = run(obs, anchors=np.arange(0.0, 30.0, 1.0), b0=0.8, start=(0.0, 3.0 + past))
+    crossings = r.crossing_log
+    assert np.all(np.isnan(crossings["b_obs"][:5])) and np.all(crossings["skipped"][:5])
+    assert crossings["s_tilde"][4] == pytest.approx(1.0 - past)
+    assert np.all(crossings["b_hat"][:5] == 0.8)
+    assert crossings["b_obs"][5] == pytest.approx(1.0) == crossings["b_hat"][5]
+    assert r.tick_log["alpha"].max() < 2.0  # within the clip; measuring that gap asks > 100
+
+
+def test_a_start_exactly_at_an_anchor_measures_the_next_gap():
+    obs = line(1.0)
+    obs[0] += 3.0  # anchor 3 is crossed at the first observation's time, exactly
+    r, _ = run(obs, anchors=np.arange(0.0, 30.0, 1.0), b0=0.8, start=(0.0, 3.0))
+    crossings = r.crossing_log
+    assert np.all(crossings["skipped"][:4])
+    assert crossings["b_obs"][4] == pytest.approx(1.0) and not crossings["skipped"][4]
 
 
 def test_g_min_merges_the_anchors_and_turns_the_guard_on():

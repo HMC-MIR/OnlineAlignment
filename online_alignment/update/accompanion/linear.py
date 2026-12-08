@@ -54,9 +54,7 @@ class AccompanionL(AccompanionR):
     def _cross(self, n: int, s: float) -> None:
         """L's update at the soloist's crossing of anchor n at query time s."""
         a_n = self.anchors[n]
-        b_obs = np.nan
-        if n > 0:
-            b_obs = (s - self._soloist.times[n - 1]) / (a_n - self.anchors[n - 1])
+        b_obs = self._b_obs(n, s)  # for the log only
         o_hat = s if self.line.b_hat is None else self.line.arrival(a_n)
         A = o_hat - s
         new_b_hat = self.b_hat - (self.eta_b if A < 0 else 2.0 * self.eta_b) * A
