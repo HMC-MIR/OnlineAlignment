@@ -53,6 +53,11 @@ def merge_anchors(anchors, g_min: float = 0.0) -> np.ndarray:
 def g_min_from_jitter(sigma: float, max_error: float = 0.1) -> float:
     """The shortest anchor gap whose tempo estimate is within `max_error` despite jitter.
 
+    For choosing `AccompanionR`'s `g_min` (anchors closer than it are merged) once the
+    aligner's timing jitter has been measured; the models don't call it themselves. The rule
+    is this package's R spec (its guarded default was g_min = sqrt(2) sigma / 0.1), not the
+    ACCompanion paper's or code's.
+
     A tempo measured over one gap is the time between its two crossings over the gap's
     length. If each crossing time is off by independent jitter of standard deviation
     `sigma` (s), their difference is off by sqrt(2) sigma, and the tempo by sqrt(2) sigma /
