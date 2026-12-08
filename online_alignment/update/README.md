@@ -1,0 +1,148 @@
+# Update steps: design notes
+
+Notes on the anchor-based tempo models (the ACCompanion's R model and those built on it) and
+their shared parts: what each does, and where it departs from the published method. The
+interface itself is in `base.py`.
+
+## Anchors and crossings (`anchors.py`)
+
+An anchor is a reference time (s) at which a model observes the soloist: a beat, an onset, a
+grid point. The anchors are chosen outside the model and passed to it.
+
+`CrossingTracker` finds when the soloist, as the aligner sees them, first reaches each anchor.
+
+- **One step is one observation.** The spec's per-step rules apply to each observation
+  (r, q), "at query time q the aligner places the soloist at reference time r", not to each
+  tick. When the aligner reports once per tick the two coincide.
+- **Crossing times are interpolated in the observations' own query times.** The tracker
+  follows the running maximum M of r. Anchor n is crossed by the first observation that
+  brings M to a_n or beyond, at
+  `q_prev + (q - q_prev) (a_n - M_prev) / (M - M_prev)`, where q_prev and M_prev are the
+  previous observation's query time and M. This is the spec's formula with the observations'
+  timestamps in place of the tick times (t - 1) T and t T.
+- **Each anchor is crossed once, and crossing times never decrease.** The aligner moving back
+  is ignored: after it corrects itself, the next anchor is crossed only once r passes the old
+  maximum (see Deferred).
+- **The first observation** crosses every anchor it is already at or past, at its own time;
+  there is nothing before it to interpolate from. That time is exact for an anchor at the
+  observation's r, but the soloist passed the anchors before r earlier. The tracker keeps r as
+  `first_position` so that models can tell the two apart.
+- **Observations with a non-finite r are skipped.** Query times must be finite (a NaN would
+  disable the order check and make the next crossing time NaN) and must not decrease.
+
+`merge_anchors(anchors, g_min)` drops anchors closer than `g_min` to the last anchor kept, so of
+close anchors the earliest survives. **`g_min` defaults to 0** (no merging): a value should
+come from the aligner's measured timing jitter, which we haven't measured yet.
+
+### Deferred
+
+Both are in the spec and will be added later:
+
+- **The forward-jump flag**: marking crossings made by a leap of more than `jump_threshold` in
+  one observation, or several anchors crossed in one observation, so models can skip their
+  tempo update. For now such crossings are ordinary, each at its interpolated time.
+- **Backward correction**: after r drops more than `jump_threshold` below M, resetting M so
+  that the anchors above it are crossed again.
+
+## The target line (`target_line.py`)
+
+`TargetLine` steers the output onto the soloist's predicted trajectory, a line through
+(tau_ref, a_ref) with slope 1 / b_hat: l(tau) = a_ref + (tau - tau_ref) / b_hat. A model sets
+the line; every tick, `plan(now, position)` aims the output at a target anchor a_m, to reach it
+when the soloist is predicted to, at arrival(a_m) = tau_ref + b_hat (a_m - a_ref):
+alpha = (a_m - position) / (arrival(a_m) - now). With no anchor left to aim at, alpha =
+1 / b_hat. alpha is not clipped here; `h_min` must be > 0, so alpha is always finite and > 0.
+
+- **The target is kept until it is reached (a deviation from the spec).** The spec re-chooses
+  the target every tick: the first anchor above the output arriving at least `h_min` from now.
+  Then in the last `h_min` before each target the output re-aims at the next anchor before
+  arriving, and keeps only about h_min / (b_hat gap + h_min) of its offset per anchor: from
+  0.5 s behind with 0.5 s gaps, about 100, 17 and 3 ms at the first three anchors, never
+  landing on the line. Here `h_min` only applies when choosing a target, which happens when the
+  line changes, the output passes the target, or the target's arrival passes without the
+  output reaching it (when clipped). Unclipped, the output lands on the line at the target,
+  overshooting by at most one tick: |alpha - 1 / b_hat| TICK, 11 ms from 0.5 s off in the
+  tests, then under 0.5 ms.
+- **While clipped, the requested alpha grows as a missed arrival nears**, since the output is
+  still far from the target: to 1e4 and beyond on random soloists (up to 4e6 with leaps). It
+  stays finite, and the clip absorbs it. A model's `tick_log["alpha"]` is this request, not
+  the applied rate: clip it to [1 / alpha_max, alpha_max] before averaging or plotting it.
+- `set` with an unchanged line keeps the target, so a model may set its line every tick.
+
+## The ACCompanion's R (`accompanion.py`)
+
+Cancino-Chacón et al., "The ACCompanion", IJCAI 2023, appendix A.1 (arXiv:2304.12939). At each
+soloist onset n, R predicts the next from the last one and takes its tempo from the last gap
+alone: o_{n+1} = o_n + b_n delta_n^score, b_{n+1} = delta_n^perf / delta_n^score. No smoothing,
+no correction.
+
+`AccompanionR` does the same at anchors: at the soloist's crossing of anchor n (s_n, from the
+`CrossingTracker`), b_obs = (s_n - s_{n-1}) / (a_n - a_{n-1}) becomes b_hat, and the line through
+(s_n, a_n) with slope 1 / b_hat is the prediction. The original reschedules its MIDI from the
+soloist's last note; a time-stretched output can't jump, so `TargetLine` steers it onto the line
+by an anchor ahead instead. The rate is not clipped: wrap the model in `Clipped`, the shared
+output stage, which clips any update step to [1 / alpha_max, alpha_max] (default 2).
+
+- **`g_min` is the guard switch.** The spec's separate `guarded` flag is folded into it:
+  `g_min=None` (default) is the paper's R, with no merging and no clip on b_obs; `g_min=0`
+  clips b_obs to [1 / alpha_max, alpha_max] without merging; `g_min > 0` also merges anchors
+  closer than `g_min`. The default is therefore unguarded (the spec's was guarded).
+- **The rate limits are symmetric** in ratio, [1 / alpha_max, alpha_max], in both `Clipped`
+  and the guard (the spec had [0.75, 1.5]).
+- **`Clipped` raises on a rate that isn't finite**, naming the update step, rather than
+  clipping it: `min(max(nan, lo), hi)` is NaN, which would only fail later, in the harness.
+- **No tempo update is skipped for jumps** (the jump flag is deferred): every crossing after
+  the first updates the tempo, including two anchors crossed in one observation, where b_obs is
+  that observation's slope.
+- **A b_obs that isn't > 0 is never used**, guarded or not: two anchors crossed at the same
+  instant (two observations at the same query time) would make b_hat 0.
+- **The first gap after a mid-gap start is not measured.** When the first observation is
+  already past anchor a_K, short of a_{K+1}, a_K is crossed at that observation's time q0,
+  later than the soloist passed it, so the gap to a_{K+1} would be measured short: b_obs is
+  too small by the fraction of the gap already played (0.1 instead of 1 when 90% of it was),
+  and the output would be asked for rates over 100. That gap's b_obs is NaN and the tempo is
+  left alone; the next gap is measured as usual. A first observation exactly at a_K times
+  a_K exactly, and that gap is measured. This happens whenever a performance starts mid-piece
+  (most of the concerto benchmark's scenarios), not when it starts before the first anchor.
+  We chose this over measuring that gap from the first observed position r0,
+  (s_{K+1} - q0) / (a_{K+1} - r0), which loses nothing but divides by a_{K+1} - r0: when r0 is
+  just short of a_{K+1}, aligner jitter would blow b_obs up, as with tiny anchor gaps.
+- **`paper_index_order`** (default False): False, the line through anchor n uses the b_obs
+  measured there; True, as printed in the paper, it uses the previous b_hat.
+- **Startup:** alpha = 1 / b0 before the first crossing. The line has slope b0 until R measures
+  its first gap, the one ending at the second anchor at or after the soloist's first observed
+  position: the second crossing when the performance starts before the first anchor. With
+  `paper_index_order`, which uses each b_obs one crossing later, it is one anchor later.
+  `reset(start)` ignores `start`. Cueing the start is out of scope.
+- **Stalls are not handled:** with no crossing (a held note) the line keeps advancing and the
+  output with it, at 1 / b_hat, R's characteristic failure; it shows in the logs.
+- **Crossing times are interpolated**, so a crossing next to a tempo change or a stop measures
+  a little of both sides: a stop exactly at an anchor reads as slightly slower tempo there.
+- **Logs:** `tick_log` and `crossing_log` (numpy arrays, cleared by `reset`) hold the spec's
+  fields. In `tick_log`, `b_hat` is the slope of the line the plan used, which with
+  `paper_index_order` lags the model's own estimate by a crossing. The output's crossing of
+  each anchor ("realized") comes from a second `CrossingTracker` fed the output's positions,
+  exact because the output moves linearly between ticks; A = realized - s_tilde (+: late).
+- **Not yet tested** (deferred with the features): the spec's forward-jump and
+  backward-correction tests.
+
+### Relation to the original code
+
+The ACCompanion's own implementation (CPJKU/accompanion `0b6141c`,
+`accompanion/accompanist/tempo_models.py`) has R as `ReactiveSyncModel` (RSM). RSM works on
+performed onsets in seconds and score onsets in beats. Fed our crossings, s_n and a_n / u with
+u reference seconds per beat, its beat period is u b_hat and its predicted onset is s_n, the
+point our line goes through; we checked this to 1e-14 on steady, tempo-step, sinusoidal and
+jittered soloists, with u = 0.5 and 1. Our default, `paper_index_order=False`, is the
+original's order, not the paper's: RSM updates its beat period and then predicts with it.
+
+The differences:
+
+- **A b_obs that isn't > 0 is skipped.** RSM takes absolute IOIs, so two onsets at the same
+  instant set its beat period to 0, and its prediction stops moving.
+- **The first gap after a mid-gap start isn't measured.** RSM fed the same crossings measures
+  it, from the first observation's time. The original never has such a gap, because it only
+  sees onsets the soloist plays; it is our crossings that put one there.
+- **An onset at time 0 counts.** RSM checks for a previous onset with
+  `if self.prev_perf_onset:`, so after an onset at time 0 the next gap isn't measured.
+- **The output is steered, not rescheduled** (`TargetLine`), and the guard (`g_min`) is ours.
