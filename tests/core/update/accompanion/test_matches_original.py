@@ -2,11 +2,11 @@
 
 The originals (CPJKU/accompanion 0b6141c) run through `AccompanionOriginal`, on the same
 soloist, crossing tracker and target line as ours. R and MA are the same models as RSM and
-MASM, so the outputs match. L at LSM's gains (eta_o = eta_p = 0.7; eta_b = eta_t / P, with
-eta_t = 0.3 per beat of P reference seconds) makes the same prediction, error and tempo at
-every crossing. Its output differs only because the original schedules from its prediction
-before the phase correction (see `AccompanionOriginal`). LSM also ignores a tempo outside
-0.25-3 s per beat, which these soloists never reach. From a mid-gap start R and MA skip the
+MASM, so the outputs match. L at its defaults, which are LSM's (eta_o = eta_p = 0.7,
+eta_b = eta_t / P with eta_t = 0.3 per beat of P reference seconds, and LSM's tempo window),
+makes the same prediction, error and tempo at every crossing, and with schedule="accompanion",
+which schedules from the prediction before its phase correction as the original does (see
+`AccompanionOriginal`), the same output. From a mid-gap start R and MA skip the
 first gap, whose start the aligner never saw, L resyncs there, and the originals learn from it
 (update/README.md), so the soloists here start on an anchor; the last test pins the difference
 for R and MA.
@@ -69,10 +69,10 @@ def test_r_and_ma_match_the_original(ours, theirs, soloist, unit):
 
 @pytest.mark.parametrize("unit", UNITS)
 @pytest.mark.parametrize("soloist", SOLOISTS)
-def test_l_predicts_as_the_original_lsm(soloist, unit):
+def test_l_at_its_defaults_is_the_original_lsm(soloist, unit):
     obs = SOLOISTS[soloist]
-    ours, _ = run(AccompanionL(ANCHORS, eta_o=0.7, eta_b=0.3 / unit), obs)
-    theirs, _ = run(AccompanionOriginal(ANCHORS, "LSM", score_unit=unit), obs)
+    ours, our_output = run(AccompanionL(ANCHORS, beat_period=unit, schedule="accompanion"), obs)
+    theirs, their_output = run(AccompanionOriginal(ANCHORS, "LSM", score_unit=unit), obs)
     np.testing.assert_array_equal(ours["n"], theirs["n"])
     # L marks its first crossing, a resync, as skipped; the adapter marks only bad periods
     assert ours["skipped"][0] and not ours["skipped"][1:].any() and not theirs["skipped"].any()
@@ -80,6 +80,7 @@ def test_l_predicts_as_the_original_lsm(soloist, unit):
     np.testing.assert_allclose(ours["o_hat"], theirs["est_onset"], rtol=0, atol=TOL)
     np.testing.assert_allclose(ours["A_pred"], theirs["asynchrony"], rtol=0, atol=TOL)
     np.testing.assert_allclose(ours["b_hat"], theirs["b_hat"], rtol=0, atol=TOL)
+    np.testing.assert_allclose(our_output, their_output, rtol=0, atol=TOL)
 
 
 @pytest.mark.parametrize(
