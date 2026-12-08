@@ -193,6 +193,30 @@ def test_anchors_crossed_at_the_same_instant_leave_the_tempo_alone():
     assert crossings["b_hat"][7] == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("past", [0.5, 0.9])
+def test_the_first_gap_after_a_mid_gap_start_is_not_measured(past):
+    # first seen `past` of the way from anchor 3 to 4: anchor 3 is crossed at the first
+    # observation's time, after the soloist, so the gap to 4 would read b_obs = 1 - past
+    obs = line(1.0)
+    obs[0] += 3.0 + past
+    r, _ = run(obs, anchors=np.arange(0.0, 30.0, 1.0), b0=0.8, start=(0.0, 3.0 + past))
+    crossings = r.crossing_log
+    assert np.all(np.isnan(crossings["b_obs"][:5])) and np.all(crossings["skipped"][:5])
+    assert crossings["s_tilde"][4] == pytest.approx(1.0 - past)
+    assert np.all(crossings["b_hat"][:5] == 0.8)
+    assert crossings["b_obs"][5] == pytest.approx(1.0) == crossings["b_hat"][5]
+    assert r.tick_log["alpha"].max() < 2.0  # within the clip; measuring that gap asks > 100
+
+
+def test_a_start_exactly_at_an_anchor_measures_the_next_gap():
+    obs = line(1.0)
+    obs[0] += 3.0  # anchor 3 is crossed at the first observation's time, exactly
+    r, _ = run(obs, anchors=np.arange(0.0, 30.0, 1.0), b0=0.8, start=(0.0, 3.0))
+    crossings = r.crossing_log
+    assert np.all(crossings["skipped"][:4])
+    assert crossings["b_obs"][4] == pytest.approx(1.0) and not crossings["skipped"][4]
+
+
 def test_g_min_merges_the_anchors_and_turns_the_guard_on():
     assert not AccompanionR(ANCHORS).guarded
     r = AccompanionR([0.0, 0.1, 0.5, 0.6, 1.0], g_min=0.3)

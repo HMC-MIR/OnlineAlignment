@@ -105,6 +105,18 @@ def test_the_first_observation_crosses_the_anchors_it_is_already_past_at_its_own
     assert np.array_equal(times(crossings), [4.0, 4.0, 4.0])
 
 
+def test_first_position_is_the_first_finite_observation():
+    tracker = CrossingTracker([0.0, 1.0, 2.0, 3.0])
+    assert np.isnan(tracker.first_position)
+    tracker.feed(np.nan, 0.5)  # no position yet
+    assert np.isnan(tracker.first_position)
+    tracker.feed(2.5, 1.0)
+    tracker.feed(2.9, 1.1)
+    assert tracker.first_position == 2.5
+    tracker.reset()
+    assert np.isnan(tracker.first_position)
+
+
 def test_moving_back_never_crosses_an_anchor_again():
     tracker = CrossingTracker([1.0, 2.0, 3.0])
     tracker.feed(0.0, 0.0)

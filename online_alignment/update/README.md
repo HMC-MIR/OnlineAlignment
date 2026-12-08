@@ -24,7 +24,9 @@ grid point. The anchors are chosen outside the model and passed to it.
   is ignored: after it corrects itself, the next anchor is crossed only once r passes the old
   maximum (see Deferred).
 - **The first observation** crosses every anchor it is already at or past, at its own time;
-  there is nothing before it to interpolate from.
+  there is nothing before it to interpolate from. That time is exact for an anchor at the
+  observation's r, but the soloist passed the anchors before r earlier. The tracker keeps r as
+  `first_position` so that models can tell the two apart.
 - **Observations with a non-finite r are skipped.** Query times must be finite (a NaN would
   disable the order check and make the next crossing time NaN) and must not decrease.
 
@@ -93,11 +95,24 @@ output stage, which clips any update step to [1 / alpha_max, alpha_max] (default
   the first updates the tempo, including two anchors crossed in one observation, where b_obs is
   that observation's slope.
 - **A b_obs that isn't > 0 is never used**, guarded or not: two anchors crossed at the same
-  instant (as when the first observation is already past several) would make b_hat 0.
+  instant (two observations at the same query time) would make b_hat 0.
+- **The first gap after a mid-gap start is not measured.** When the first observation is
+  already past anchor a_K, short of a_{K+1}, a_K is crossed at that observation's time q0,
+  later than the soloist passed it, so the gap to a_{K+1} would be measured short: b_obs is
+  too small by the fraction of the gap already played (0.1 instead of 1 when 90% of it was),
+  and the output would be asked for rates over 100. That gap's b_obs is NaN and the tempo is
+  left alone; the next gap is measured as usual. A first observation exactly at a_K times
+  a_K exactly, and that gap is measured. This happens whenever a performance starts mid-piece
+  (most of the concerto benchmark's scenarios), not when it starts before the first anchor.
+  We chose this over measuring that gap from the first observed position r0,
+  (s_{K+1} - q0) / (a_{K+1} - r0), which loses nothing but divides by a_{K+1} - r0: when r0 is
+  just short of a_{K+1}, aligner jitter would blow b_obs up, as with tiny anchor gaps.
 - **`paper_index_order`** (default False): False, the line through anchor n uses the b_obs
   measured there; True, as printed in the paper, it uses the previous b_hat.
-- **Startup:** alpha = 1 / b0 before the first crossing; the line has slope b0 until the second
-  (until the third with `paper_index_order`, which uses each b_obs one crossing later).
+- **Startup:** alpha = 1 / b0 before the first crossing. The line has slope b0 until R measures
+  its first gap, the one ending at the second anchor at or after the soloist's first observed
+  position: the second crossing when the performance starts before the first anchor. With
+  `paper_index_order`, which uses each b_obs one crossing later, it is one anchor later.
   `reset(start)` ignores `start`. Cueing the start is out of scope.
 - **Stalls are not handled:** with no crossing (a held note) the line keeps advancing and the
   output with it, at 1 / b_hat, R's characteristic failure; it shows in the logs.
