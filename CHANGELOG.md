@@ -16,7 +16,7 @@
   last anchor gap, and a line from the anchor just crossed that `TargetLine` steers onto.
   `g_min=None` is the paper's model; a number guards it. Logs per tick and per crossing.
 - `online_alignment.update.output.Clipped`: the shared output stage, clipping any update
-  step's rate to [1 / alpha_max, alpha_max].
+  step's rate to [1 / alpha_max, alpha_max]. A rate that isn't finite raises.
 
 ## 0.5.0
 

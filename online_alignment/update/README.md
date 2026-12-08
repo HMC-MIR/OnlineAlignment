@@ -84,6 +84,8 @@ output stage, which clips any update step to [1 / alpha_max, alpha_max] (default
   closer than `g_min`. The default is therefore unguarded (the spec's was guarded).
 - **The rate limits are symmetric** in ratio, [1 / alpha_max, alpha_max], in both `Clipped`
   and the guard (the spec had [0.75, 1.5]).
+- **`Clipped` raises on a rate that isn't finite**, naming the update step, rather than
+  clipping it: `min(max(nan, lo), hi)` is NaN, which would only fail later, in the harness.
 - **No tempo update is skipped for jumps** (the jump flag is deferred): every crossing after
   the first updates the tempo, including two anchors crossed in one observation, where b_obs is
   that observation's slope.
