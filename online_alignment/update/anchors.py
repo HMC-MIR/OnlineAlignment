@@ -71,7 +71,7 @@ class CrossingTracker:
 
     One observation may cross several anchors, each at its own time. Anchors the first
     observation is already at or past are crossed at its time. Observations whose r is not
-    finite are skipped.
+    finite are skipped (the aligner has no position); a query time that isn't finite raises.
 
     State: `times` (each anchor's crossing time, NaN until crossed), `fired` (anchors
     0 .. fired - 1 have been crossed) and `running_max` (M, -inf before any observation).
@@ -91,6 +91,8 @@ class CrossingTracker:
     def feed(self, r: float, q: float) -> List[Crossing]:
         """Take one observation; return the crossings it makes, in anchor order."""
         r, q = float(r), float(q)
+        if not np.isfinite(q):
+            raise ValueError(f"query times must be finite, got {q}")
         if not np.isfinite(r):
             return []
         if self._q_prev is not None and q < self._q_prev:

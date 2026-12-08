@@ -145,6 +145,20 @@ def test_query_times_must_not_decrease():
         tracker.feed_many(np.zeros((3, 2)))
 
 
+@pytest.mark.parametrize("q", [np.nan, np.inf])
+def test_query_times_must_be_finite(q):
+    tracker = CrossingTracker([1.0])
+    tracker.feed(0.0, 0.0)
+    with pytest.raises(ValueError, match="finite"):
+        tracker.feed(0.3, q)
+    with pytest.raises(ValueError, match="finite"):
+        tracker.feed(np.nan, q)  # even without a position
+    crossings = tracker.feed(2.0, 1.0)  # the order check still holds after the rejection
+    assert crossings[0].time == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="decrease"):
+        tracker.feed(2.0, 0.5)
+
+
 def test_reset_forgets_everything():
     tracker = CrossingTracker(ANCHORS)
     tracker.feed_many(line(1.0, duration=5.0))

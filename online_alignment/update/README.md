@@ -25,7 +25,8 @@ grid point. The anchors are chosen outside the model and passed to it.
   maximum (see Deferred).
 - **The first observation** crosses every anchor it is already at or past, at its own time;
   there is nothing before it to interpolate from.
-- **Observations with a non-finite r are skipped.** Query times must not decrease.
+- **Observations with a non-finite r are skipped.** Query times must be finite (a NaN would
+  disable the order check and make the next crossing time NaN) and must not decrease.
 
 `merge_anchors(anchors, g_min)` drops anchors closer than `g_min` to the last anchor kept, so of
 close anchors the earliest survives. **`g_min` defaults to 0** (no merging): a value should
