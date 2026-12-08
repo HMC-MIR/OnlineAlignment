@@ -53,6 +53,18 @@ def test_a_steady_soloist_is_followed_exactly():
     assert np.allclose(crossings["A"], 0.0, atol=1e-9)
 
 
+def test_irregular_anchors_give_the_exact_tempo():
+    gaps = np.random.default_rng(1).uniform(0.5, 0.65, 50)  # uneven, as in the review's probes
+    anchors = np.r_[0.3, 0.3 + np.cumsum(gaps)]
+    r, _ = run(line(1.25), anchors=anchors)
+    crossings, ticks = r.crossing_log, r.tick_log
+    assert np.array_equal(crossings["n"], np.arange(len(anchors)))
+    assert np.allclose(crossings["b_hat"][1:], 0.8, rtol=0, atol=1e-12)
+    # the output starts at b0 = 1, behind the soloist, and is with them from the third anchor
+    assert np.allclose(crossings["A"][2:], 0.0, atol=1e-9)
+    assert np.allclose(ticks["alpha"][ticks["t"] > crossings["s_tilde"][3]], 1.25, atol=1e-3)
+
+
 @pytest.mark.parametrize("offset", [-0.2, 0.2])
 def test_an_offset_closes_by_the_first_target_anchor(offset):
     # alpha 1.4 behind, 0.6 ahead: inside the output stage's [0.5, 2]
@@ -67,6 +79,19 @@ def test_an_offset_closes_by_the_first_target_anchor(offset):
     later = ticks["t"] > 1.6
     assert np.all(np.abs(output[0, 1:][later] - output[1, 1:][later]) < 1e-3)
     assert np.allclose(ticks["alpha"][later], 1.0, atol=1e-4)
+
+
+@pytest.mark.parametrize("offset, alpha, target", [(-0.5, 2.0, 1), (0.5, 0.5, 2)])
+def test_the_specs_half_second_offsets_close_by_the_first_target_anchor(offset, alpha, target):
+    # the spec's test 2. 0.5 s behind, the request is exactly the clip limit, 2; 0.5 s ahead,
+    # the output already sits on the 0.5 s anchor, so it aims at 1.0 s, at exactly 0.5
+    r, output = run(line(1.0), start=(0.0, offset))
+    ticks, crossings = r.tick_log, r.crossing_log
+    assert ticks["alpha"][0] == pytest.approx(alpha) and ticks["target"][0] == target
+    assert np.allclose(crossings["A"][target:], 0.0, atol=1e-9)  # with the soloist from there
+    later = ticks["t"] > 2.0
+    assert np.all(np.abs(output[0, 1:][later] - output[1, 1:][later]) < 1e-3)
+    assert np.allclose(ticks["alpha"][later], 1.0 / ticks["b_hat"][later], atol=1e-4)
 
 
 def test_a_tempo_step_is_picked_up_from_the_first_gap_after_it():
