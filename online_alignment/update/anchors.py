@@ -50,20 +50,6 @@ def merge_anchors(anchors, g_min: float = 0.0) -> np.ndarray:
     return np.array(kept)
 
 
-def g_min_from_jitter(sigma: float, max_error: float = 0.1) -> float:
-    """The shortest anchor gap whose tempo estimate is within `max_error` despite jitter.
-
-    A tempo measured over one gap is the time between its two crossings over the gap's
-    length. If each crossing time is off by independent jitter of standard deviation
-    `sigma` (s), their difference is off by sqrt(2) sigma, and the tempo by sqrt(2) sigma /
-    gap, relatively. This returns the gap at which that is `max_error`. (`sigma` is in
-    query seconds and gaps in reference seconds; they agree at tempo 1.)
-    """
-    if not sigma >= 0 or not max_error > 0:
-        raise ValueError(f"need sigma >= 0 and max_error > 0, got {sigma}, {max_error}")
-    return float(np.sqrt(2) * sigma / max_error)
-
-
 class Crossing(NamedTuple):
     """The soloist, as the aligner sees them, first reaching anchor `n` at query time `time`."""
 
@@ -84,11 +70,15 @@ class CrossingTracker:
         time = q_prev + (q - q_prev) (a_n - M_prev) / (M - M_prev)
 
     One observation may cross several anchors, each at its own time. Anchors the first
-    observation is already at or past are crossed at its time. Observations whose r is not
-    finite are skipped.
+    observation is already at or past are crossed at its time: exact for an anchor at its r,
+    but the soloist reached the anchors before r earlier, at times the tracker never saw.
+    Observations whose r is not finite are skipped (the aligner has no position); a query
+    time that isn't finite raises.
 
     State: `times` (each anchor's crossing time, NaN until crossed), `fired` (anchors
-    0 .. fired - 1 have been crossed) and `running_max` (M, -inf before any observation).
+    0 .. fired - 1 have been crossed), `running_max` (M, -inf before any observation) and
+    `first_position` (r at the first observation with a finite r, NaN before it; anchors before it were
+    crossed earlier than their `times` say).
     """
 
     def __init__(self, anchors):
@@ -100,16 +90,21 @@ class CrossingTracker:
         self.times = np.full(len(self.anchors), np.nan)
         self.fired = 0
         self.running_max = -np.inf
+        self.first_position = np.nan
         self._q_prev = None  # query time of the last observation with a finite r
 
     def feed(self, r: float, q: float) -> List[Crossing]:
         """Take one observation; return the crossings it makes, in anchor order."""
         r, q = float(r), float(q)
+        if not np.isfinite(q):
+            raise ValueError(f"query times must be finite, got {q}")
         if not np.isfinite(r):
             return []
         if self._q_prev is not None and q < self._q_prev:
             raise ValueError(f"query times must not decrease: {q} after {self._q_prev}")
         m_prev, q_prev = self.running_max, self._q_prev
+        if q_prev is None:
+            self.first_position = r
         self.running_max = m = max(m_prev, r)
         self._q_prev = q
         crossings = []

@@ -6,7 +6,9 @@ MASM, so the outputs match. L at LSM's gains (eta_o = eta_p = 0.7; eta_b = eta_t
 eta_t = 0.3 per beat of P reference seconds) makes the same prediction, error and tempo at
 every crossing. Its output differs only because the original schedules from its prediction
 before the phase correction (see `AccompanionOriginal`). LSM also ignores a tempo outside
-0.25-3 s per beat, which these soloists never reach.
+0.25-3 s per beat, which these soloists never reach. From a mid-gap start R and MA skip the
+first gap, whose start the aligner never saw, and the originals measure it (update/README.md),
+so the soloists here start on an anchor; the last test pins that difference.
 """
 
 # library imports
@@ -31,11 +33,18 @@ def sinusoidal(depth=0.2, period=7.0, duration=30.0):
     return np.stack([q + depth * period / (2 * np.pi) * (1 - np.cos(2 * np.pi * q / period)), q])
 
 
+def jittered_from_anchor_0():
+    """`jittered`, first observed on anchor 0 rather than 0.0025 s past it."""
+    obs = jittered()
+    obs[0, 0] = 0.0
+    return obs
+
+
 SOLOISTS = {
     "steady": line(1.2),
     "tempo step": tempo_step(at=5.0, after=1.3),
     "sinusoidal": sinusoidal(),
-    "jittered": jittered(),
+    "jittered": jittered_from_anchor_0(),
 }
 UNITS = [0.5, 1.0]  # the score unit P: the anchors' spacing (beats), and reference seconds
 
@@ -69,3 +78,18 @@ def test_l_predicts_as_the_original_lsm(soloist, unit):
     np.testing.assert_allclose(ours["o_hat"], theirs["est_onset"], rtol=0, atol=TOL)
     np.testing.assert_allclose(ours["A_pred"], theirs["asynchrony"], rtol=0, atol=TOL)
     np.testing.assert_allclose(ours["b_hat"], theirs["b_hat"], rtol=0, atol=TOL)
+
+
+@pytest.mark.parametrize(
+    "ours, theirs, b_hat", [(AccompanionR, "RSM", 0.2), (AccompanionMA, "MASM", 0.6)]
+)
+def test_from_a_mid_gap_start_r_and_ma_skip_the_first_gap_and_the_originals_do_not(
+    ours, theirs, b_hat
+):
+    obs = line(1.0)
+    obs[0] += 1.4  # first seen 0.8 of the way from anchor 1.0 to 1.5, reached 0.1 s later
+    our_log, _ = run(ours(ANCHORS), obs)
+    their_log, _ = run(AccompanionOriginal(ANCHORS, theirs), obs)
+    np.testing.assert_array_equal(our_log["n"], their_log["n"])
+    assert np.isnan(our_log["b_obs"][3]) and our_log["b_hat"][3] == 1.0  # b0 kept
+    assert their_log["b_hat"][3] == pytest.approx(b_hat)  # 0.1 s / 0.5 s; MASM averages it with 1

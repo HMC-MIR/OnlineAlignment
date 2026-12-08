@@ -2,13 +2,13 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, update-steps]
   pull_request:
-    branches: [main]
+    branches: [main, update-steps]
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # ubuntu-latest (26.04) has no Python 3.9
     strategy:
       matrix:
         # Only Python >= 3.9

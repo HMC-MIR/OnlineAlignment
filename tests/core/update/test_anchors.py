@@ -1,4 +1,4 @@
-"""Tests for the anchor utilities: merge_anchors, g_min_from_jitter and CrossingTracker."""
+"""Tests for the anchor utilities: merge_anchors and CrossingTracker."""
 
 # library imports
 import numpy as np
@@ -6,7 +6,7 @@ import pytest
 
 # custom imports
 from online_alignment.constants import TICK
-from online_alignment.update import CrossingTracker, g_min_from_jitter, merge_anchors
+from online_alignment.update import CrossingTracker, merge_anchors
 from tests.core.update.simulator import line
 
 ANCHORS = np.arange(0.5, 20.0, 0.5)  # every 0.5 s of reference
@@ -48,13 +48,6 @@ def test_anchors_must_be_1d_finite_and_strictly_increasing(anchors):
 def test_g_min_must_be_non_negative(g_min):
     with pytest.raises(ValueError):
         merge_anchors([0.0, 1.0], g_min=g_min)
-
-
-def test_g_min_from_jitter():
-    assert g_min_from_jitter(0.02) == pytest.approx(0.2 * np.sqrt(2))  # 0.28 s
-    assert g_min_from_jitter(0.02, max_error=0.2) == pytest.approx(0.1 * np.sqrt(2))
-    with pytest.raises(ValueError):
-        g_min_from_jitter(0.02, max_error=0.0)
 
 
 # ----------------------------------------------------------------------------- CrossingTracker
@@ -112,6 +105,18 @@ def test_the_first_observation_crosses_the_anchors_it_is_already_past_at_its_own
     assert np.array_equal(times(crossings), [4.0, 4.0, 4.0])
 
 
+def test_first_position_is_the_first_finite_observation():
+    tracker = CrossingTracker([0.0, 1.0, 2.0, 3.0])
+    assert np.isnan(tracker.first_position)
+    tracker.feed(np.nan, 0.5)  # no position yet
+    assert np.isnan(tracker.first_position)
+    tracker.feed(2.5, 1.0)
+    tracker.feed(2.9, 1.1)
+    assert tracker.first_position == 2.5
+    tracker.reset()
+    assert np.isnan(tracker.first_position)
+
+
 def test_moving_back_never_crosses_an_anchor_again():
     tracker = CrossingTracker([1.0, 2.0, 3.0])
     tracker.feed(0.0, 0.0)
@@ -150,6 +155,20 @@ def test_query_times_must_not_decrease():
         tracker.feed(0.2, 0.9)
     with pytest.raises(ValueError):
         tracker.feed_many(np.zeros((3, 2)))
+
+
+@pytest.mark.parametrize("q", [np.nan, np.inf])
+def test_query_times_must_be_finite(q):
+    tracker = CrossingTracker([1.0])
+    tracker.feed(0.0, 0.0)
+    with pytest.raises(ValueError, match="finite"):
+        tracker.feed(0.3, q)
+    with pytest.raises(ValueError, match="finite"):
+        tracker.feed(np.nan, q)  # even without a position
+    crossings = tracker.feed(2.0, 1.0)  # the order check still holds after the rejection
+    assert crossings[0].time == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="decrease"):
+        tracker.feed(2.0, 0.5)
 
 
 def test_reset_forgets_everything():

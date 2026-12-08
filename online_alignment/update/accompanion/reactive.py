@@ -40,7 +40,10 @@ class AccompanionR(UpdateStep):
 
     Args:
         anchors: reference times (s) at which to observe the soloist, strictly increasing.
-        b0: the beat period before the second crossing (1: the reference's own tempo).
+        b0: the beat period until R measures its first gap, the one ending at the second
+            anchor at or after the soloist's first observed position (the second crossing
+            when the performance starts before the first anchor); one anchor later with
+            `paper_index_order` (1: the reference's own tempo).
         h_min: the least time (s) to leave to reach a new target anchor (`TargetLine`).
         g_min: None (the paper's R): no guard. Otherwise anchors closer than g_min (s) are
             merged (`merge_anchors`; 0 merges none) and b_obs is clipped to
@@ -50,17 +53,20 @@ class AccompanionR(UpdateStep):
             True, as printed in the paper: it uses the previous b_hat, and b_obs takes effect
             at the next crossing.
 
-    A b_obs that isn't > 0 (two anchors crossed at the same instant) is never used. Before
-    the first crossing alpha = 1 / b0. With no anchor crossed for a while (a held note) the
+    A b_obs that isn't > 0 (two anchors crossed at the same instant) is never used. Neither
+    is a gap whose start the aligner never saw: when the first observation is already past
+    anchor n - 1, its crossing time is that observation's, later than the soloist's, so the
+    gap to anchor n would be measured short and b_obs too small; it is NaN. Before the
+    first crossing alpha = 1 / b0. With no anchor crossed for a while (a held note) the
     line keeps advancing, and so does the output: R's characteristic failure.
 
     Logs (numpy arrays, cleared by `reset`): `tick_log`, one entry per tick: the time, the
     latest observation p_tilde, the output's position p_hat, the alpha requested, the target
     anchor and the time to reach it, and the line's slope b_hat and reference point (tau_ref,
     a_ref); `crossing_log`, one entry per crossing: n, the crossing time s_tilde, b_obs (NaN
-    at the first), b_hat after it, whether the tempo was left unchanged, the time the output
-    crossed the same anchor ("realized", NaN until it has) and A = realized - s_tilde
-    (+: the output late).
+    where the gap's start wasn't seen), b_hat after it, whether the tempo was left unchanged,
+    the time the output crossed the same anchor ("realized", NaN until it has) and
+    A = realized - s_tilde (+: the output late).
     """
 
     _crossing_fields = CROSSING_FIELDS
@@ -109,9 +115,7 @@ class AccompanionR(UpdateStep):
 
     def _cross(self, n: int, s: float) -> None:
         """R's update at the soloist's crossing of anchor n at query time s."""
-        b_obs = np.nan
-        if n > 0:
-            b_obs = (s - self._soloist.times[n - 1]) / (self.anchors[n] - self.anchors[n - 1])
+        b_obs = self._b_obs(n, s)
         skipped = not b_obs > 0
         if not skipped:
             used = b_obs
@@ -130,6 +134,13 @@ class AccompanionR(UpdateStep):
         """The new b_hat from a usable b_obs (> 0, clipped if guarded), with `self.b_hat`
         still the previous estimate. R: the last gap's alone. Subclasses smooth it."""
         return b_obs
+
+    def _b_obs(self, n: int, s: float) -> float:
+        """The tempo of the gap ending at anchor n, crossed at s: NaN at n = 0, and when
+        anchor n - 1 was already behind the first observation (its time isn't the soloist's)."""
+        if n == 0 or self.anchors[n - 1] < self._soloist.first_position:
+            return np.nan
+        return (s - self._soloist.times[n - 1]) / (self.anchors[n] - self.anchors[n - 1])
 
     @property
     def tick_log(self) -> dict:
