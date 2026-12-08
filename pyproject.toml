@@ -31,9 +31,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+original = [
+    "scipy>=1.7.0",  # the original ACCompanion's tempo models (update.accompanion.original)
+]
 dev = [
     "pytest>=7.0.0",
     "librosa>=0.10.0",  # reference DTW in the tests
+    "scipy>=1.7.0",  # the original ACCompanion's tempo models in the tests
     "black>=22.0.0",
     "flake8>=4.0.0",
     "mypy>=0.950",
@@ -42,6 +46,9 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["online_alignment*"]
+
+[tool.setuptools.package-data]
+"online_alignment.update.accompanion.original" = ["LICENSE"]  # Apache-2.0, for tempo_models.py
 
 [tool.black]
 line-length = 100
@@ -52,6 +59,10 @@ python_version = "3.9"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = "online_alignment.update.accompanion.original.tempo_models"  # copied unchanged
+ignore_errors = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

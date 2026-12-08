@@ -1,0 +1,71 @@
+"""Our R, MA and L against the original ACCompanion's RSM, MASM and LSM.
+
+The originals (CPJKU/accompanion 0b6141c) run through `AccompanionOriginal`, on the same
+soloist, crossing tracker and target line as ours. R and MA are the same models as RSM and
+MASM, so the outputs match. L at LSM's gains (eta_o = eta_p = 0.7; eta_b = eta_t / P, with
+eta_t = 0.3 per beat of P reference seconds) makes the same prediction, error and tempo at
+every crossing. Its output differs only because the original schedules from its prediction
+before the phase correction (see `AccompanionOriginal`). LSM also ignores a tempo outside
+0.25-3 s per beat, which these soloists never reach.
+"""
+
+# library imports
+import numpy as np
+import pytest
+
+# custom imports
+from online_alignment.constants import TICK
+from online_alignment.update import AccompanionL, AccompanionMA, AccompanionR, Clipped
+from tests.core.update.accompanion.test_reactive import ANCHORS, jittered, tempo_step
+from tests.core.update.simulator import line, simulate
+
+pytest.importorskip("scipy")  # the original's tempo_models.py imports it
+from online_alignment.update.accompanion.original import AccompanionOriginal  # noqa: E402
+
+TOL = 1e-9  # s; the differences are rounding, about 1e-14
+
+
+def sinusoidal(depth=0.2, period=7.0, duration=30.0):
+    """A soloist whose rate swings between 1 - depth and 1 + depth."""
+    q = np.arange(0.0, duration, TICK)
+    return np.stack([q + depth * period / (2 * np.pi) * (1 - np.cos(2 * np.pi * q / period)), q])
+
+
+SOLOISTS = {
+    "steady": line(1.2),
+    "tempo step": tempo_step(at=5.0, after=1.3),
+    "sinusoidal": sinusoidal(),
+    "jittered": jittered(),
+}
+UNITS = [0.5, 1.0]  # the score unit P: the anchors' spacing (beats), and reference seconds
+
+
+def run(model, observations):
+    output = simulate(Clipped(model, 2.0), observations, duration=30.0)
+    return model.crossing_log, output
+
+
+@pytest.mark.parametrize("unit", UNITS)
+@pytest.mark.parametrize("soloist", SOLOISTS)
+@pytest.mark.parametrize("ours, theirs", [(AccompanionR, "RSM"), (AccompanionMA, "MASM")])
+def test_r_and_ma_match_the_original(ours, theirs, soloist, unit):
+    obs = SOLOISTS[soloist]
+    our_log, our_output = run(ours(ANCHORS), obs)
+    their_log, their_output = run(AccompanionOriginal(ANCHORS, theirs, score_unit=unit), obs)
+    np.testing.assert_array_equal(our_log["n"], their_log["n"])
+    np.testing.assert_allclose(our_log["b_hat"], their_log["b_hat"], rtol=0, atol=TOL)
+    np.testing.assert_allclose(our_output, their_output, rtol=0, atol=TOL)
+
+
+@pytest.mark.parametrize("unit", UNITS)
+@pytest.mark.parametrize("soloist", SOLOISTS)
+def test_l_predicts_as_the_original_lsm(soloist, unit):
+    obs = SOLOISTS[soloist]
+    ours, _ = run(AccompanionL(ANCHORS, eta_o=0.7, eta_b=0.3 / unit), obs)
+    theirs, _ = run(AccompanionOriginal(ANCHORS, "LSM", score_unit=unit), obs)
+    np.testing.assert_array_equal(ours["n"], theirs["n"])
+    assert not ours["skipped"].any() and not theirs["skipped"].any()
+    # the predicted crossing, its error and the tempo after it
+    np.testing.assert_allclose(ours["o_hat"], theirs["est_onset"], rtol=0, atol=TOL)
+    np.testing.assert_allclose(ours["A_pred"], theirs["asynchrony"], rtol=0, atol=TOL)
+    np.testing.assert_allclose(ours["b_hat"], theirs["b_hat"], rtol=0, atol=TOL)

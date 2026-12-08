@@ -139,3 +139,31 @@ The prediction is no longer pinned to the soloist's last crossing, as in R and M
   exactly at the paper's o_hat_{n+1} (eq. 7 uses b_n). False, the default, uses the updated one.
 - **`crossing_log`** adds o_hat and A_pred = o_hat - s_tilde (+: the soloist early); b_obs is
   logged for reference only.
+
+## The original ACCompanion's models (`accompanion/original/`)
+
+A reference for our ports, not a port: `tempo_models.py` is the original's own code, copied
+unchanged from CPJKU/accompanion at 0b6141c under the Apache License 2.0 (`LICENSE` next to
+it). It needs scipy (the `original` extra), so `online_alignment.update` doesn't import it.
+`AccompanionOriginal(anchors, model, score_unit)` runs one of its six models (RSM, MASM, LSM,
+JADAMSM, LTESM, KTSM) as an update step, built at the original's defaults, on `AccompanionR`'s
+tracker, target line, startup and logs.
+
+- **The model is called as the original's accompanist calls it**, at each crossing, with the
+  performed onset s_n and the score onset a_n / score_unit; it returns (beat_period,
+  est_onset). The line goes through (est_onset, a_n) with slope beat_period / score_unit.
+- **The original schedules before its phase correction.** It plays beat n + 1 at
+  est_onset + beat_period, and est_onset is the prediction made before the error at beat n
+  was corrected, so LSM's, LTESM's and JADAMSM's corrections reach the output one crossing
+  later than in our L.
+- **Units:** score_unit = P, the reference's beat period, puts the models in beats, where
+  their defaults are meant (LSM's eta_t = 0.3 per beat and its 0.25-3 s per beat window);
+  score_unit = 1 takes them per reference second.
+- **Three workarounds, none changing a model's arithmetic:** every time is passed with
+  `time_offset` (1 s) added, since the original reads an onset at 0.0 s as no onset; a
+  crossing at the same instant as the previous one goes to the model's own `resync`; and a
+  period that isn't finite and > 0 keeps the line's slope (logged as skipped). JADAMSM gets
+  its own seeded random generators: its defaults are shared by every instance.
+- **What the tests check** (`tests/core/update/accompanion/test_matches_original.py`): R and
+  MA reproduce RSM and MASM; L at LSM's gains (eta_o = 0.7, eta_b = 0.3 / P) makes LSM's
+  prediction, error and tempo at every crossing. All to rounding (about 1e-14 s).
