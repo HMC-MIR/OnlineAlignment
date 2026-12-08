@@ -125,3 +125,24 @@ output stage, which clips any update step to [1 / alpha_max, alpha_max] (default
   exact because the output moves linearly between ticks; A = realized - s_tilde (+: late).
 - **Not yet tested** (deferred with the features): the spec's forward-jump and
   backward-correction tests.
+
+### Relation to the original code
+
+The ACCompanion's own implementation (CPJKU/accompanion `0b6141c`,
+`accompanion/accompanist/tempo_models.py`) has R as `ReactiveSyncModel` (RSM). RSM works on
+performed onsets in seconds and score onsets in beats. Fed our crossings, s_n and a_n / u with
+u reference seconds per beat, its beat period is u b_hat and its predicted onset is s_n, the
+point our line goes through; we checked this to 1e-14 on steady, tempo-step, sinusoidal and
+jittered soloists, with u = 0.5 and 1. Our default, `paper_index_order=False`, is the
+original's order, not the paper's: RSM updates its beat period and then predicts with it.
+
+The differences:
+
+- **A b_obs that isn't > 0 is skipped.** RSM takes absolute IOIs, so two onsets at the same
+  instant set its beat period to 0, and its prediction stops moving.
+- **The first gap after a mid-gap start isn't measured.** RSM fed the same crossings measures
+  it, from the first observation's time. The original never has such a gap, because it only
+  sees onsets the soloist plays; it is our crossings that put one there.
+- **An onset at time 0 counts.** RSM checks for a previous onset with
+  `if self.prev_perf_onset:`, so after an onset at time 0 the next gap isn't measured.
+- **The output is steered, not rescheduled** (`TargetLine`), and the guard (`g_min`) is ours.
