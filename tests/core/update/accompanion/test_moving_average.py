@@ -41,6 +41,18 @@ def test_a_steady_soloist_is_followed_exactly():
     assert np.allclose(m.crossing_log["A"], 0.0, atol=1e-9)
 
 
+def test_irregular_anchors_give_the_exact_tempo():
+    gaps = np.random.default_rng(1).uniform(0.5, 0.65, 50)  # uneven, as in the review's probes
+    anchors = np.r_[0.3, 0.3 + np.cumsum(gaps)]
+    m = run(line(1.25), anchors=anchors, eta=0.5)
+    crossings = m.crossing_log
+    assert np.array_equal(crossings["n"], np.arange(len(anchors)))
+    assert np.allclose(crossings["b_obs"][1:], 0.8, rtol=0, atol=1e-12)
+    # from b0 = 1 the error to 0.8 halves at each crossing
+    expected = 0.8 + 0.2 * 0.5 ** np.arange(len(anchors))
+    assert np.allclose(crossings["b_hat"], expected, rtol=0, atol=1e-12)
+
+
 def test_eta_zero_is_r():
     obs = jittered(sigma=0.02)
     ma = run(obs, eta=0.0, g_min=0.0)
