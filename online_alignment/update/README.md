@@ -191,6 +191,11 @@ The prediction is no longer pinned to the soloist's last crossing, as in R and M
   original's LSM does the same until its tempo window (0.25 to 3 s per beat) stops it.
 - **The paper gives no values;** eta_o defaults to 0.5 (in [0, 1]) and eta_b to 0.1 (1/s,
   >= 0). eta_o = 1 with eta_b = 0 is R at a fixed tempo b0.
+- **eta_o = 0 never converges**, but is accepted, since the benchmark's L sweep includes it.
+  With no onset correction only the tempo corrects the error, so L keeps overshooting: on a
+  steady soloist at 1.2 from b0 = 1, the error swings by up to 0.38 s forever in the default
+  order (the loop is marginally stable), grows past 2 s with `paper_index_order` (unstable),
+  and with eta_b = 0 as well grows without bound, by 3 s every 15 s.
 - **The guard clips b_hat**, not b_obs, which L uses only to decide when to resync: with g_min
   set, b_hat is kept in [1 / alpha_max, alpha_max]. Unguarded, an update to b_hat <= 0 is
   skipped.

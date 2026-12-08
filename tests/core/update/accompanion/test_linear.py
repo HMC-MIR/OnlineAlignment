@@ -119,6 +119,21 @@ def test_anchors_crossed_at_the_same_instant_resync():
     assert m.b_hat == 1.0 and (m.line.tau_ref, m.line.a_ref) == (0.5, 1.0)
 
 
+def test_without_onset_correction_l_never_converges():
+    # eta_o = 0 is accepted (the benchmark's sweep uses it), but only the tempo corrects the
+    # error: on a steady soloist at 1.2 it swings forever in the default order, grows in the
+    # paper's, and with eta_b = 0 as well grows without bound
+    def envelope(**kwargs):  # the largest |A_pred| in each quarter of a minute
+        obs = line(1.2, duration=100.0)
+        m = run(obs, anchors=np.arange(0.0, 120.0, 0.5), duration=60.0, **kwargs)
+        return np.array([q.max() for q in np.array_split(np.abs(m.crossing_log["A_pred"]), 4)])
+
+    assert envelope(eta_o=0.5, eta_b=0.1)[1:].max() < 1e-3  # the defaults converge
+    assert np.allclose(envelope(eta_o=0.0, eta_b=0.1), 0.376, atol=0.002)  # a steady swing
+    assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.1, paper_index_order=True)) > 0)
+    assert np.all(np.diff(envelope(eta_o=0.0, eta_b=0.0)) > 2.9)
+
+
 def test_reset_clears_the_prediction():
     m = run(tempo_step())
     m.reset(None)
