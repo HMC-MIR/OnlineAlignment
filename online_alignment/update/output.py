@@ -12,6 +12,7 @@ class Clipped(UpdateStep):
 
     The range is symmetric in ratio: the output is never stretched or compressed by more than
     a factor of alpha_max. The wrapped update step's own state (and logs) are untouched.
+    A rate that isn't finite raises, naming the update step: clipping would pass NaN through.
     """
 
     def __init__(self, update_step: UpdateStep, alpha_max: float = 2.0):
@@ -25,4 +26,7 @@ class Clipped(UpdateStep):
 
     def step(self, t: float, new_observations: np.ndarray, position: float) -> float:
         alpha = self.update_step.step(t, new_observations, position)
+        if not np.isfinite(alpha):
+            name = type(self.update_step).__name__
+            raise ValueError(f"{name} requested a rate of {alpha} at t = {t}")
         return float(min(max(alpha, 1.0 / self.alpha_max), self.alpha_max))
