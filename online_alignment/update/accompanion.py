@@ -40,7 +40,8 @@ class AccompanionR(UpdateStep):
 
     Args:
         anchors: reference times (s) at which to observe the soloist, strictly increasing.
-        b0: the beat period before the second crossing (1: the reference's own tempo).
+        b0: the beat period before the second crossing, or the third with
+            `paper_index_order` (1: the reference's own tempo).
         h_min: the least time (s) to leave to reach a new target anchor (`TargetLine`).
         g_min: None (the paper's R): no guard. Otherwise anchors closer than g_min (s) are
             merged (`merge_anchors`; 0 merges none) and b_obs is clipped to

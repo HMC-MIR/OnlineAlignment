@@ -148,6 +148,16 @@ def test_the_line_has_slope_b0_until_the_second_crossing():
     assert np.allclose(ticks["b_hat"][ticks["t"] >= 2.0 + TICK], 1.0)
 
 
+def test_in_paper_order_the_line_has_slope_b0_until_the_third_crossing():
+    r, _ = run(
+        line(1.0), anchors=np.arange(1.0, 30.0, 1.0), b0=0.8, duration=5.0, paper_index_order=True
+    )
+    ticks = r.tick_log
+    first_two = (ticks["t"] >= 1.0) & (ticks["t"] < 3.0)  # b_obs at 2 s is used from 3 s
+    assert np.all(ticks["b_hat"][first_two] == 0.8)
+    assert np.allclose(ticks["b_hat"][ticks["t"] >= 3.0 + TICK], 1.0)
+
+
 def test_anchors_crossed_at_the_same_instant_leave_the_tempo_alone():
     obs = line(1.0)
     obs[0] += 3.0  # the first observation is already past anchors 0 to 3.0

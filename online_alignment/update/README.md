@@ -94,7 +94,8 @@ output stage, which clips any update step to [1 / alpha_max, alpha_max] (default
   instant (as when the first observation is already past several) would make b_hat 0.
 - **`paper_index_order`** (default False): False, the line through anchor n uses the b_obs
   measured there; True, as printed in the paper, it uses the previous b_hat.
-- **Startup:** alpha = 1 / b0 before the first crossing; the line has slope b0 until the second.
+- **Startup:** alpha = 1 / b0 before the first crossing; the line has slope b0 until the second
+  (until the third with `paper_index_order`, which uses each b_obs one crossing later).
   `reset(start)` ignores `start`. Cueing the start is out of scope.
 - **Stalls are not handled:** with no crossing (a held note) the line keeps advancing and the
   output with it, at 1 / b_hat, R's characteristic failure; it shows in the logs.
