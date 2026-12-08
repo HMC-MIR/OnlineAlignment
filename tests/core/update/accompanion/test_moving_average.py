@@ -61,10 +61,19 @@ def test_smoothing_steadies_a_jittered_tempo():
     assert np.std(ma) < 0.5 * np.std(r)
 
 
-def test_the_guard_clips_before_averaging():
-    m = AccompanionMA(ANCHORS, eta=0.5, g_min=0.0)
-    m.b_hat = 1.0
-    assert m._tempo(0.5) == 0.75  # _tempo gets the clipped b_obs
+@pytest.mark.parametrize("g_min, b_hat", [(0.0, 1.95), (None, 2.45)])
+def test_the_guard_clips_before_averaging(g_min, b_hat):
+    # from b_hat = 1.9, a gap at b_obs = 3: clipped to 2 and then averaged, 1.95; averaged and
+    # then clipped it would be 2.0. Unguarded, 2.45
+    m = AccompanionMA([0.0, 1.0, 2.0], eta=0.5, b0=1.9, g_min=g_min)
+    m.step(0.0, np.array([[0.0], [0.0]]), 0.0)
+    m.step(3.0, np.array([[1.0], [3.0]]), 0.0)
+    crossings = m.crossing_log
+    assert crossings["b_obs"][1] == 3.0
+    assert crossings["b_hat"][1] == pytest.approx(b_hat, abs=1e-12)
+
+
+def test_the_guard_keeps_b_hat_within_the_limits():
     m = run(jittered(sigma=0.02), anchors=np.arange(0.0, 30.0, 0.02), eta=0.5, g_min=0.0)
     b_hat = m.crossing_log["b_hat"]
     assert b_hat.min() >= 0.5 and b_hat.max() <= 2.0
